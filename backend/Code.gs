@@ -230,8 +230,11 @@ function sendReceipt(values) {
   '<div style="margin-top:6px;font:12px/1.4 Georgia,serif;letter-spacing:.3em;color:#5b7dab;">GREEK BAKE HOUSE</div>' +
 '</td></tr>' +
 '<tr><td align="center" style="padding:20px 28px 4px;">' +
-  '<div style="font:italic 30px/1.2 Georgia,serif;color:#1d2f55;">Your crumbs are crumbing soon!</div>' +
-  '<p style="margin:12px 0 0;font:16px/1.6 Helvetica,Arial,sans-serif;color:#22304d;">Efxaristo, ' + esc(first) + '. Your order is in and paid, and we’re already dreaming about baking it.</p>' +
+  '<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:4px auto 0;background:#ffffff;border:1px solid #e6dfcf;border-radius:18px;box-shadow:0 12px 30px rgba(10,16,30,.12);">' +
+  '<tr><td align="center" style="padding:22px 26px 20px;">' +
+    '<div style="font:600 26px/1.15 Georgia,serif;color:#1d2f55;">Your order is crumbing soon!</div>' +
+    '<div style="margin-top:6px;font:15px/1.5 Helvetica,Arial,sans-serif;color:#7a8196;">Your order is in. Efxaristo, ' + esc(first) + '!</div>' +
+  '</td></tr></table>' +
 '</td></tr>' +
 '<tr><td style="padding:18px 28px 6px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e6dfcf;">' +
   row('Order', esc(orderId)) +
@@ -255,12 +258,12 @@ function sendReceipt(values) {
 '</td></tr>' +
 '</table></td></tr></table></div>';
 
-  const text = 'Your crumbs are crumbing soon!\n\nEfxaristo, ' + first + '. Your order is in and paid.\n\n' +
+  const text = 'Your order is crumbing soon!\n\nEfxaristo, ' + first + '. Your order is in and paid.\n\n' +
     'Order: ' + orderId + '\n' + items.join('\n') + '\nTotal: ' + total + '\nPaid with: ' + (get('Paid with') || 'Card') + '\n' + where +
     '\n\nWhat happens next:\n1. We reach out within 24 hours to confirm.\n2. We bake it fresh.\n3. ' +
     (pickup ? 'Ready for pickup' : 'Delivered') + ' in 3–4 days, or on your schedule.\n\nQuestions? Reply to this email.\n' + SITE;
 
-  GmailApp.sendEmail(email, 'Your crumbs are crumbing soon! · Order ' + orderId, text, {
+  GmailApp.sendEmail(email, 'Your order is crumbing soon! · Order ' + orderId, text, {
     htmlBody: html, name: 'Crumb Theory', replyTo: SUPPORT_EMAIL,
   });
 }
