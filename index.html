@@ -934,7 +934,7 @@ form.addEventListener('submit', e => {
    Fill in both values to turn on real payments. Both are safe to publish:
    the Web app URL only accepts orders, and pk_ keys are Stripe's public keys.
    The secret key (sk_) lives only in the Google Apps Script settings. */
-const ORDERS_URL = '';   // Google Apps Script Web app URL, ends in /exec
+const ORDERS_URL = 'https://script.google.com/macros/s/AKfycbxtjiZZUhdtcgrTg-qTTsmtWtZLjsSPSTyrHsn8vlYr8DVvgEbXPIQ2ztcJFa1H77O1/exec';   // Google Apps Script Web app URL, ends in /exec
 const STRIPE_KEY = 'pk_test_51UhsNeFm0411XKq25stV4rD9CUqAAZBXT8hpNF6lHEnXt8iTBkcuwgWM91fzZZqGk7kzoLCwohQdwyy3lo3oN1jP007Hs35Et8';   // Stripe publishable key, starts with pk_test_ or pk_live_
 const LIVE = Boolean(ORDERS_URL && STRIPE_KEY && window.Stripe);
 

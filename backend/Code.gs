@@ -252,6 +252,8 @@ function sheet() {
     sh.setColumnWidth(HEADERS.indexOf('Bag details') + 1, 320);
     sh.getRange('B:B').setNumberFormat('MMM d, h:mm am/pm');
     sh.getRange('U:U').setNumberFormat('MMM d, h:mm am/pm');
+    sh.getRange('F:F').setNumberFormat('@'); // phone as text
+    sh.getRange('J:J').setNumberFormat('@'); // ZIP as text (keeps leading zeros)
   }
   return sh;
 }
