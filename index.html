@@ -939,7 +939,7 @@ document.getElementById('pay-confirm').addEventListener('click', () => {
 function sendToSheet(row) { window.lastOrderRow = row; }
 
 function showThanks(o) {
-  document.getElementById('t-name').textContent = o.name;
+  document.getElementById('t-name').textContent = (o.name || '').trim().split(/\s+/)[0];
   document.getElementById('t-items').textContent = o.items;
   document.getElementById('t-how').textContent = o.how;
   document.getElementById('t-contact').textContent = o.contact;
