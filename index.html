@@ -19,6 +19,7 @@ body { margin: 0; font: 14px/1.5 system-ui, sans-serif; }
 img { max-width: 100%; }
 [hidden] { display: none !important; }
 </style>
+<script src="https://js.stripe.com/v3/"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Jost:wght@400;500&family=Caveat:wght@400;600&display=swap">
@@ -235,6 +236,10 @@ body.sheet-open #sheet { transform: translate(-50%, 0); }
 .footer-mail:hover { border-color: var(--navy); }
 .thanks-help { margin: 0; font-size: .9rem; color: var(--muted); }
 .thanks-help a { color: var(--navy); overflow-wrap: anywhere; }
+.pay-element { min-height: 3rem; }
+.pay-loading { margin: 0; padding: 1rem 0; text-align: center; color: var(--muted); font-size: .92rem; }
+.pay-secure { display: flex; align-items: center; justify-content: center; gap: .4rem; margin: -.2rem 0 0; font-size: .78rem; color: var(--muted); text-align: center; }
+.pay-secure svg { width: .95rem; height: .95rem; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .paxi-photo { display: block; width: 100%; max-width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; object-position: center 40%; border-radius: 12px; }
 input.invalid { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
 .addr-card input.invalid { box-shadow: inset 0 0 0 2px var(--warn); }
@@ -516,6 +521,7 @@ body.open .scrim { opacity: 1; pointer-events: auto; }
     <h2>Efxaristo!</h2>
     <p class="thanks-lede">Thank you, <span id="t-name"></span>. Your order is in, and we'll be in touch soon.</p>
     <dl class="receipt">
+      <div id="t-order-row" hidden><dt>Order number</dt><dd id="t-order"></dd></div>
       <div><dt>Your order</dt><dd id="t-items"></dd></div>
       <div><dt>Total</dt><dd id="t-total"></dd></div>
       <div><dt>Payment</dt><dd id="t-pay"></dd></div>
@@ -557,13 +563,16 @@ body.open .scrim { opacity: 1; pointer-events: auto; }
     <div><h3 id="pay-title">Checkout</h3><span class="sheet-sub">Review and place your order</span></div>
     <button type="button" class="sheet-x" id="pay-x">Back</button>
   </div>
-  <div class="pay-sum"><span>Paying with</span><span id="pay-method">Card</span></div>
+  <div class="pay-sum" id="pay-method-row"><span>Paying with</span><span id="pay-method">Card</span></div>
   <div class="pay-sum"><span>Total</span><strong id="pay-total">$0</strong></div>
-  <div class="pay-slot">
+  <div class="pay-slot" id="pay-slot">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
     <p>Secure online payment is almost ready. For now, place your order and we'll confirm payment with you when we reach out.</p>
   </div>
+  <div class="pay-element" id="pay-element" hidden></div>
+  <p class="sheet-msg" id="pay-msg" aria-live="polite"></p>
   <button type="button" class="sheet-add" id="pay-confirm">Place order</button>
+  <p class="pay-secure" id="pay-secure" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>Payments are encrypted and processed by Stripe. Your card never touches our site.</p>
 </div>
 
 <button class="theme" id="theme" type="button" aria-label="Switch to dark mode">
@@ -911,7 +920,7 @@ form.addEventListener('submit', e => {
     if (need) return bad([need], 'Add your full delivery address.');
   }
   if (howChoice() === 'Pickup' && !v('pickup-zip')) return bad(['pickup-zip'], 'Add your ZIP code so we can plan pickup spots near you.');
-  if (!form.querySelector('input[name="pay"]:checked')) {
+  if (!LIVE && !form.querySelector('input[name="pay"]:checked')) {
     document.querySelector('.pay-toggle').classList.add('invalid');
     formError.textContent = 'Choose how you’d like to pay.';
     document.querySelector('.pay-group').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -921,29 +930,127 @@ form.addEventListener('submit', e => {
   openPay(buildRow());
 });
 
-/* Checkout pop-up. Online payment plugs in here later; for now it places the order unpaid. */
+/* ---------- Checkout ----------
+   Fill in both values to turn on real payments. Both are safe to publish:
+   the Web app URL only accepts orders, and pk_ keys are Stripe's public keys.
+   The secret key (sk_) lives only in the Google Apps Script settings. */
+const ORDERS_URL = '';   // Google Apps Script Web app URL, ends in /exec
+const STRIPE_KEY = '';   // Stripe publishable key, starts with pk_test_ or pk_live_
+const LIVE = Boolean(ORDERS_URL && STRIPE_KEY && window.Stripe);
+
 const paySheet = document.getElementById('pay-sheet');
-let pendingRow = null;
+const payBtn = document.getElementById('pay-confirm'), payMsg = document.getElementById('pay-msg'), payEl = document.getElementById('pay-element');
+let pendingRow = null, stripeJs = null, elements = null, checkout = null;
+if (LIVE) {
+  // Stripe shows card, Apple Pay and Google Pay itself, so the page's own payment picker is not needed.
+  document.querySelector('.pay-group').hidden = true;
+  document.getElementById('pay-slot').hidden = true;
+  document.getElementById('pay-method-row').hidden = true;
+  document.getElementById('pay-secure').hidden = false;
+}
+const money = cents => '$' + (cents / 100).toFixed(2).replace(/\.00$/, '');
+function orderPayload() {
+  return {
+    bags: bags.map(b => ({ size: b.size, mix: { ...b.mix } })),
+    addOns: [...wants],
+    name: v('name'), phone: v('phone'), email: v('email'),
+    method: howChoice(),
+    address: isDelivery() ? [v('street'), v('apt'), v('city'), [v('state'), v('zip')].filter(Boolean).join(' ')].filter(Boolean).join(', ') : '',
+    pickupZip: isDelivery() ? '' : v('pickup-zip'),
+    note: document.getElementById('notes').value.trim(),
+  };
+}
+async function api(body) {
+  const res = await fetch(ORDERS_URL, { method: 'POST', body: JSON.stringify(body) });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error);
+  return data;
+}
+function stripeAppearance() {
+  const dark = isDark();
+  return {
+    theme: dark ? 'night' : 'stripe',
+    variables: {
+      colorPrimary: dark ? '#e9dfc8' : '#1d2f55',
+      colorBackground: dark ? '#1c2843' : '#ffffff',
+      colorText: dark ? '#ece4d2' : '#22304d',
+      colorDanger: dark ? '#f0938a' : '#a3332b',
+      fontFamily: 'Jost, "Avenir Next", "Helvetica Neue", Arial, sans-serif',
+      borderRadius: '10px',
+    },
+  };
+}
+function openSheetUI() { paySheet.inert = false; body.classList.add('pay-open'); paySheet.focus({ preventScroll: true }); }
 function openPay(row) {
   pendingRow = row;
+  payMsg.textContent = '';
   document.getElementById('pay-total').textContent = '$' + row.total_usd;
   document.getElementById('pay-method').textContent = row.payment_method;
-  paySheet.inert = false; body.classList.add('pay-open');
-  paySheet.focus({ preventScroll: true });
+  openSheetUI();
+  if (LIVE) startCheckout();
+}
+async function startCheckout() {
+  checkout = null; elements = null;
+  payBtn.disabled = true; payBtn.textContent = 'Loading secure checkout…';
+  payEl.hidden = false; payEl.innerHTML = '<p class="pay-loading">Loading secure checkout…</p>';
+  try {
+    const res = await api({ action: 'create', order: orderPayload() });
+    checkout = { orderId: res.orderId, amount: res.amount };
+    document.getElementById('pay-total').textContent = money(res.amount);
+    stripeJs = stripeJs || window.Stripe(STRIPE_KEY);
+    elements = stripeJs.elements({
+      clientSecret: res.clientSecret,
+      appearance: stripeAppearance(),
+      fonts: [{ cssSrc: 'https://fonts.googleapis.com/css2?family=Jost:wght@400;500&display=swap' }],
+    });
+    payEl.innerHTML = '';
+    elements.create('payment', { layout: 'tabs' }).mount(payEl);
+    payBtn.disabled = false; payBtn.textContent = 'Pay ' + money(res.amount);
+  } catch (err) {
+    payEl.innerHTML = '';
+    payMsg.textContent = 'We couldn’t start checkout. ' + err.message;
+    payBtn.disabled = false; payBtn.textContent = 'Try again';
+  }
 }
 function closePay() { body.classList.remove('pay-open'); paySheet.inert = true; }
 document.getElementById('pay-x').addEventListener('click', closePay);
-sheetScrim.addEventListener('click', () => { if (body.classList.contains('pay-open')) closePay(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && body.classList.contains('pay-open')) closePay(); });
-document.getElementById('pay-confirm').addEventListener('click', () => {
+sheetScrim.addEventListener('click', () => { if (body.classList.contains('pay-open') && !payBtn.dataset.busy) closePay(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && body.classList.contains('pay-open') && !payBtn.dataset.busy) closePay(); });
+payBtn.addEventListener('click', async () => {
   const row = pendingRow; if (!row) return;
+  if (!LIVE) {
+    pendingRow = null; closePay();
+    finishOrder(row, { pay: `${row.payment_method} · we'll confirm with you` });
+    return;
+  }
+  if (!checkout || !elements) return startCheckout();
+  payBtn.disabled = true; payBtn.dataset.busy = '1'; payBtn.textContent = 'Processing…'; payMsg.textContent = '';
+  const { error, paymentIntent } = await stripeJs.confirmPayment({
+    elements, redirect: 'if_required',
+    confirmParams: { return_url: location.origin + location.pathname + '#thank-you' },
+  });
+  delete payBtn.dataset.busy;
+  if (error) {
+    payMsg.textContent = error.message || 'Your payment didn’t go through. Please try again.';
+    payBtn.disabled = false; payBtn.textContent = 'Pay ' + money(checkout.amount);
+    return;
+  }
+  // The sheet marks the order Paid only after checking with Stripe itself; a 15-minute check backs this up.
+  api({ action: 'confirm', orderId: checkout.orderId, paymentIntent: paymentIntent.id }).catch(() => {});
+  const paid = paymentIntent.status === 'succeeded' ? 'Paid' : 'Processing';
   pendingRow = null; closePay();
-  sendToSheet(row);
-  crumbBurst();
-  showThanks({ name: row.name, contact: row.contact, how: row.method === 'Pickup' ? 'Pickup · spot to be confirmed' : 'Delivery to ' + row.delivery_address, total: '$' + row.total_usd, extras: '', pay: `${row.payment_method} · we'll confirm with you`, items: [...bags.map(b => `${bagTitle(b)}: ${mixText(b)}`), ...wants].join('\n') });
+  finishOrder(row, { pay: `${paid} · ${money(checkout.amount)}`, total: money(checkout.amount), orderId: checkout.orderId });
+  payBtn.textContent = 'Place order';
 });
-// Orders reach the spreadsheet once the site is hosted and connected. Until then, this keeps the last row for testing.
-function sendToSheet(row) { window.lastOrderRow = row; }
+function finishOrder(row, o) {
+  crumbBurst();
+  showThanks({
+    name: row.name, contact: row.contact,
+    how: row.method === 'Pickup' ? 'Pickup · spot to be confirmed' : 'Delivery to ' + row.delivery_address,
+    total: o.total || '$' + row.total_usd, extras: '', pay: o.pay, orderId: o.orderId,
+    items: [...bags.map(b => `${bagTitle(b)}: ${mixText(b)}`), ...wants].join('\n'),
+  });
+}
 
 function showThanks(o) {
   document.getElementById('t-name').textContent = (o.name || '').trim().split(/\s+/)[0];
@@ -951,6 +1058,8 @@ function showThanks(o) {
   document.getElementById('t-how').textContent = o.how;
   document.getElementById('t-contact').textContent = o.contact;
   document.getElementById('t-total').textContent = o.total;
+  document.getElementById('t-order').textContent = o.orderId || '';
+  document.getElementById('t-order-row').hidden = !o.orderId;
   document.getElementById('t-pay').textContent = o.pay || "Card · we'll confirm with you";
   document.getElementById('t-extras').textContent = o.extras || '';
   document.getElementById('t-extras-row').hidden = !o.extras;
