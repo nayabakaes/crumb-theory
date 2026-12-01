@@ -334,7 +334,7 @@ footer .greek { font-family: var(--display); font-style: italic; font-size: 1.15
 .theme {
   position: absolute; z-index: 15;
   top: calc(env(safe-area-inset-top, 0px) + 1rem); right: max(1rem, calc(env(safe-area-inset-right, 0px) + .5rem));
-  height: 3.4rem; padding: 0 1.3rem 0 1.1rem; border-radius: 999px; display: inline-flex; align-items: center; gap: .5rem; cursor: pointer;
+  width: 3rem; height: 3rem; padding: 0; justify-content: center; border-radius: 999px; display: inline-flex; align-items: center; gap: .5rem; cursor: pointer;
   background: var(--paper); color: var(--navy); border: 1px solid var(--navy);
   font: inherit; font-size: 1rem; font-weight: 500; letter-spacing: .06em;
   box-shadow: 0 4px 14px rgba(10, 16, 30, .18);
@@ -569,7 +569,6 @@ body.open .scrim { opacity: 1; pointer-events: auto; }
 <button class="theme" id="theme" type="button" aria-label="Switch to dark mode">
   <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
   <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
-  <span id="theme-label">Dark</span>
 </button>
 <button class="tab" id="tab" type="button" aria-controls="theory" aria-expanded="false">The Theory</button>
 <div class="scrim" id="scrim"></div>
@@ -975,7 +974,6 @@ function paintThemeBtn() {
   const d = isDark();
   themeBtn.classList.toggle('is-dark', d);
   themeBtn.setAttribute('aria-label', d ? 'Switch to light mode' : 'Switch to dark mode');
-  document.getElementById('theme-label').textContent = d ? 'Dark' : 'Light';
 }
 // Dark is the default; a visitor's own choice is remembered.
 let savedTheme = null;
