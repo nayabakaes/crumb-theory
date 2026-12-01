@@ -20,14 +20,14 @@
 const PRICES = { small: 600, large: 1000, box: 2500 };
 const PIECES = { small: 4, large: 8, box: 24 };
 const SIZE_NAMES = { small: 'Small', large: 'Large', box: 'Box' };
-const FLAVORS = { classic: 'Classic', vanilla: 'Vanilla Drizzle', chocolate: 'Chocolate Drizzle' };
+const FLAVORS = { classic: 'Classic', vanilla: 'Vanilla Drizzle', chocolate: 'Chocolate Toffee Crumble' };
 const ADDONS = { 'Mini Baklava Tray': 1500, 'Kourabiedes (6)': 1200 };
 
 const SHEET_NAME = 'Orders';
 const HEADERS = [
   'Order #', 'Submitted', 'Status', 'Total', 'Name', 'Phone', 'Email',
   'Delivery or pickup', 'Delivery address', 'Pickup ZIP',
-  'Small bags', 'Large bags', 'Boxes of 24', 'Classic pcs', 'Vanilla pcs', 'Chocolate pcs',
+  'Small bags', 'Large bags', 'Boxes of 24', 'Classic pcs', 'Vanilla pcs', 'Toffee pcs',
   'Bag details', 'Add-ons', 'Note', 'Paid with', 'Paid at', 'Stripe payment',
 ];
 
@@ -95,7 +95,7 @@ function createOrder(o) {
     'Boxes of 24': priced.counts.box,
     'Classic pcs': priced.pieces.classic,
     'Vanilla pcs': priced.pieces.vanilla,
-    'Chocolate pcs': priced.pieces.chocolate,
+    'Toffee pcs': priced.pieces.chocolate,
     'Bag details': priced.details.join('\n'),
     'Add-ons': priced.addOns.join(', '),
     'Note': clean(o.note, 1000),
@@ -273,7 +273,7 @@ function previewReceipt() {
   const me = Session.getActiveUser().getEmail();
   const v = HEADERS.map(h => ({
     'Order #': 'CT-PREVIEW', 'Total': 16, 'Name': 'Eleni Example', 'Email': me, 'Delivery or pickup': 'Pickup',
-    'Bag details': 'Small 1: 2 Classic, 2 Chocolate Drizzle\nLarge 1: 8 Vanilla Drizzle', 'Add-ons': '', 'Paid with': 'Apple Pay',
+    'Bag details': 'Small 1: 2 Classic, 2 Chocolate Toffee Crumble\nLarge 1: 8 Vanilla Drizzle', 'Add-ons': '', 'Paid with': 'Apple Pay',
   }[h] ?? ''));
   sendReceipt(v);
   console.log('Preview receipt sent to ' + me);
@@ -341,6 +341,10 @@ function sheet() {
     sh.getRange('U:U').setNumberFormat('MMM d, h:mm am/pm');
     sh.getRange('F:F').setNumberFormat('@'); // phone as text
     sh.getRange('J:J').setNumberFormat('@'); // ZIP as text (keeps leading zeros)
+  } else {
+    // Keep the header row in step with HEADERS (e.g. after a flavor rename).
+    const top = sh.getRange(1, 1, 1, HEADERS.length);
+    if (top.getValues()[0].join('|') !== HEADERS.join('|')) top.setValues([HEADERS]);
   }
   return sh;
 }
