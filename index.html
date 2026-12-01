@@ -218,6 +218,17 @@ body.sheet-open #sheet { transform: translate(-50%, 0); }
   .step-d { font-size: .75rem; }
   .step-alt { font-size: .85rem; }
 }
+/* Order-placed celebration: falling crumbs + a small card */
+#crumbs { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 80; }
+.crumb-pop { position: fixed; left: 50%; top: 42%; z-index: 81; width: min(20rem, calc(100% - 2rem)); transform: translate(-50%, -50%) scale(.88); opacity: 0;
+  display: grid; gap: .3rem; justify-items: center; text-align: center; padding: 1.5rem 1.6rem 1.4rem;
+  background: var(--paper); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 24px 60px rgba(10, 16, 30, .4);
+  transition: opacity .25s ease-out, transform .45s cubic-bezier(.2, .9, .3, 1.25); }
+.crumb-pop.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.crumb-pop img { width: 3.6rem; height: auto; margin-bottom: .25rem; filter: var(--emblem-filter); mix-blend-mode: var(--emblem-blend); }
+.crumb-pop strong { font-family: var(--display); font-size: 1.75rem; font-weight: 600; line-height: 1.1; color: var(--navy); }
+.crumb-pop span { font-size: .95rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .crumb-pop { transition: opacity .2s; transform: translate(-50%, -50%); } }
 .paxi-photo { display: block; width: 100%; max-width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; object-position: center 40%; border-radius: 12px; }
 input.invalid { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
 .addr-card input.invalid { box-shadow: inset 0 0 0 2px var(--warn); }
@@ -774,6 +785,44 @@ function resetWants() {
   document.querySelectorAll('.xcard').forEach(c => { const w = c.querySelector('.want'); w.setAttribute('aria-pressed', 'false'); w.textContent = `+ Add · $${addOnPrice(c.dataset.extra)}`; });
 }
 
+/* ---------- Order placed: crumbs fall while a little card pops up ---------- */
+function crumbBurst() {
+  const pop = document.getElementById('crumb-pop'), cv = document.getElementById('crumbs');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  pop.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => pop.classList.add('show')));
+  const finish = () => {
+    pop.classList.remove('show');
+    setTimeout(() => { pop.hidden = true; cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); }, 300);
+  };
+  if (reduce) { setTimeout(finish, 1800); return; }
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const colors = ['#d9a85b', '#c48a3f', '#e8c27e', '#b07533', '#f0d9a8', '#a8692c'];
+  const crumbs = Array.from({ length: Math.round(Math.min(W, 900) / 4) }, () => {
+    const r = 2 + Math.random() * 5.5, n = 5 + (Math.random() * 3 | 0);
+    return {
+      x: Math.random() * W, y: -20 - Math.random() * H * 0.7,
+      vx: (Math.random() - 0.5) * 1.4, vy: 0.5 + Math.random() * 2,
+      rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.25,
+      color: colors[Math.random() * colors.length | 0],
+      shape: Array.from({ length: n }, (_, i) => { const a = i / n * 6.283, rr = r * (0.55 + Math.random() * 0.55); return [Math.cos(a) * rr, Math.sin(a) * rr]; }),
+    };
+  });
+  const start = performance.now();
+  (function frame(now) {
+    ctx.clearRect(0, 0, W, H);
+    for (const c of crumbs) {
+      c.vy += 0.13; c.vx *= 0.995; c.x += c.vx; c.y += c.vy; c.rot += c.vr;
+      ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.rot); ctx.fillStyle = c.color;
+      ctx.beginPath(); c.shape.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    if (now - start < 2600) requestAnimationFrame(frame); else finish();
+  })(start);
+}
+
 /* ---------- Submit: check everything, then build one spreadsheet row ---------- */
 const form = document.getElementById('order'), thanks = document.getElementById('thanks'), howSteps = document.getElementById('how-steps');
 const formError = document.getElementById('form-error');
@@ -883,6 +932,7 @@ document.getElementById('pay-confirm').addEventListener('click', () => {
   const row = pendingRow; if (!row) return;
   pendingRow = null; closePay();
   sendToSheet(row);
+  crumbBurst();
   showThanks({ name: row.name, contact: row.contact, how: row.method === 'Pickup' ? 'Pickup · spot to be confirmed' : 'Delivery to ' + row.delivery_address, total: '$' + row.total_usd, extras: '', pay: `${row.payment_method} · we'll confirm with you`, items: [...bags.map(b => `${bagTitle(b)}: ${mixText(b)}`), ...wants].join('\n') });
 });
 // Orders reach the spreadsheet once the site is hosted and connected. Until then, this keeps the last row for testing.
@@ -933,8 +983,15 @@ themeBtn.addEventListener('click', () => {
 darkMQ.addEventListener?.('change', paintThemeBtn);
 
 // Preview the confirmation screen with a sample order: add #thank-you to the link.
+if (location.hash === '#thank-you') setTimeout(crumbBurst, 400);
 if (location.hash === '#thank-you') showThanks({ name: 'Eleni', contact: '(555) 014-2368', how: 'Local delivery', total: '$16', items: 'Small bag 1: 3 Classic, 1 Chocolate Drizzle\nLarge bag 1: 8 Vanilla Drizzle' });
 </script>
 
+<canvas id="crumbs" aria-hidden="true"></canvas>
+<div class="crumb-pop" id="crumb-pop" role="status" aria-live="polite" hidden>
+  <img src="emblem.jpg" alt="" width="320" height="320">
+  <strong>Crumbing your way soon!</strong>
+  <span>Your order is in. Efcharistó!</span>
+</div>
 </body>
 </html>
