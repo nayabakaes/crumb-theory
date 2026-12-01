@@ -76,7 +76,7 @@ function createOrder(o) {
     description: 'Crumb Theory order ' + orderId,
     'metadata[order_id]': orderId,
   };
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) params.receipt_email = email;
+  // No Stripe receipt_email: customers get our own branded receipt from indulge@ instead (see sendReceipt).
   const pi = stripe('post', 'payment_intents', params);
 
   const row = {
@@ -159,7 +159,9 @@ function markPaid(orderId, pi) {
     sh.getRange(r, HEADERS.indexOf('Paid with') + 1).setValue(paidWith(pi));
     sh.getRange(r, HEADERS.indexOf('Paid at') + 1).setValue(new Date());
     sh.getRange(r, 1, 1, HEADERS.length).setBackground('#e8f3ec');
-    notify(sh.getRange(r, 1, 1, HEADERS.length).getValues()[0]);
+    const values = sh.getRange(r, 1, 1, HEADERS.length).getValues()[0];
+    notify(values);
+    try { sendReceipt(values); } catch (err) { console.error('receipt ' + orderId + ': ' + err); }
   } finally {
     lock.releaseLock();
   }
@@ -190,6 +192,88 @@ function notify(values) {
     subject: 'New paid order ' + values[0] + ' · $' + Number(values[HEADERS.indexOf('Total')]).toFixed(2),
     body: lines.join('\n') + '\n\nOpen the sheet: ' + SpreadsheetApp.getActiveSpreadsheet().getUrl(),
   });
+}
+
+
+/* ---------------- Branded customer receipt (sent from this account, e.g. indulge@) ---------------- */
+
+const SITE = 'https://greekcrumbtheory.com';
+const SUPPORT_EMAIL = 'indulge@greekcrumbtheory.com';
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function sendReceipt(values) {
+  const get = h => values[HEADERS.indexOf(h)];
+  const email = String(get('Email') || '').replace(/^'/, '');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return; // phone-only orders: the website confirmation is their receipt
+  const first = String(get('Name') || '').replace(/^'/, '').trim().split(/\s+/)[0] || 'friend';
+  const orderId = get('Order #');
+  const total = '$' + Number(get('Total')).toFixed(2);
+  const pickup = get('Delivery or pickup') === 'Pickup';
+  const items = String(get('Bag details') || '').split('\n').filter(Boolean)
+    .concat(String(get('Add-ons') || '').split(', ').filter(Boolean));
+  const where = pickup ? 'Pickup · we’ll send you the spot when we confirm' : 'Delivery to ' + String(get('Delivery address') || '').replace(/^'/, '');
+
+  const row = (label, value) =>
+    '<tr><td style="padding:10px 0;border-bottom:1px solid #e6dfcf;font:500 11px/1.4 Helvetica,Arial,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#7a8196;vertical-align:top;">' + label +
+    '</td><td style="padding:10px 0;border-bottom:1px solid #e6dfcf;font:15px/1.5 Helvetica,Arial,sans-serif;color:#22304d;text-align:right;">' + value + '</td></tr>';
+
+  const html =
+'<div style="margin:0;padding:0;background:#f6f1e6;">' +
+'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f1e6;"><tr><td align="center" style="padding:32px 16px;">' +
+'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fbf8f1;border:1px solid #e6dfcf;border-radius:14px;">' +
+'<tr><td align="center" style="padding:32px 28px 8px;">' +
+  '<img src="' + SITE + '/emblem.jpg" width="72" height="72" alt="" style="display:block;border:0;">' +
+  '<div style="margin-top:14px;font:500 26px/1.1 Georgia,serif;letter-spacing:.18em;color:#1d2f55;">CRUMB THEORY</div>' +
+  '<div style="margin-top:6px;font:12px/1.4 Georgia,serif;letter-spacing:.3em;color:#5b7dab;">GREEK BAKE HOUSE</div>' +
+'</td></tr>' +
+'<tr><td align="center" style="padding:20px 28px 4px;">' +
+  '<div style="font:italic 30px/1.2 Georgia,serif;color:#1d2f55;">Your crumbs are crumbing soon!</div>' +
+  '<p style="margin:12px 0 0;font:16px/1.6 Helvetica,Arial,sans-serif;color:#22304d;">Efxaristo, ' + esc(first) + '. Your order is in and paid, and we’re already dreaming about baking it.</p>' +
+'</td></tr>' +
+'<tr><td style="padding:18px 28px 6px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e6dfcf;">' +
+  row('Order', esc(orderId)) +
+  row('Your order', items.map(esc).join('<br>')) +
+  row('Total', '<strong>' + esc(total) + '</strong>') +
+  row('Paid with', esc(get('Paid with') || 'Card')) +
+  row(pickup ? 'Pickup' : 'Delivery', esc(where)) +
+'</table></td></tr>' +
+'<tr><td style="padding:18px 28px 8px;">' +
+  '<div style="font:600 18px/1.3 Georgia,serif;color:#1d2f55;">What happens next</div>' +
+  '<p style="margin:8px 0 0;font:15px/1.7 Helvetica,Arial,sans-serif;color:#22304d;">' +
+    '1. We reach out within 24 hours to confirm.<br>' +
+    '2. We bake it fresh, twice, the slow way.<br>' +
+    '3. ' + (pickup ? 'Ready for pickup' : 'Delivered to your door') + ' in 3–4 days, or on your schedule.' +
+  '</p>' +
+'</td></tr>' +
+'<tr><td align="center" style="padding:22px 28px 30px;">' +
+  '<div style="font:italic 17px/1.4 Georgia,serif;color:#1d2f55;">Kalí órexi</div>' +
+  '<p style="margin:10px 0 0;font:13px/1.6 Helvetica,Arial,sans-serif;color:#7a8196;">Questions? Just reply to this email or write to <a href="mailto:' + SUPPORT_EMAIL + '" style="color:#1d2f55;">' + SUPPORT_EMAIL + '</a><br>' +
+  '<a href="' + SITE + '" style="color:#1d2f55;">greekcrumbtheory.com</a></p>' +
+'</td></tr>' +
+'</table></td></tr></table></div>';
+
+  const text = 'Your crumbs are crumbing soon!\n\nEfxaristo, ' + first + '. Your order is in and paid.\n\n' +
+    'Order: ' + orderId + '\n' + items.join('\n') + '\nTotal: ' + total + '\nPaid with: ' + (get('Paid with') || 'Card') + '\n' + where +
+    '\n\nWhat happens next:\n1. We reach out within 24 hours to confirm.\n2. We bake it fresh.\n3. ' +
+    (pickup ? 'Ready for pickup' : 'Delivered') + ' in 3–4 days, or on your schedule.\n\nQuestions? Reply to this email.\n' + SITE;
+
+  GmailApp.sendEmail(email, 'Your crumbs are crumbing soon! · Order ' + orderId, text, {
+    htmlBody: html, name: 'Crumb Theory', replyTo: SUPPORT_EMAIL,
+  });
+}
+
+/** Run from the editor to preview the receipt in your own inbox. */
+function previewReceipt() {
+  const me = Session.getActiveUser().getEmail();
+  const v = HEADERS.map(h => ({
+    'Order #': 'CT-PREVIEW', 'Total': 16, 'Name': 'Eleni Example', 'Email': me, 'Delivery or pickup': 'Pickup',
+    'Bag details': 'Small 1: 2 Classic, 2 Chocolate Drizzle\nLarge 1: 8 Vanilla Drizzle', 'Add-ons': '', 'Paid with': 'Apple Pay',
+  }[h] ?? ''));
+  sendReceipt(v);
+  console.log('Preview receipt sent to ' + me);
 }
 
 /* ---------------- Pricing (server-side, the source of truth) ---------------- */
