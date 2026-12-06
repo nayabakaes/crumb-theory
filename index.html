@@ -110,6 +110,8 @@ legend { font-size: .78rem; letter-spacing: .12em; text-transform: uppercase; co
 .size-name { font-family: var(--display); font-weight: 600; font-size: 1.2rem; color: var(--navy); line-height: 1.2; }
 .size-meta { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .size-row.on .qty { border-color: var(--navy); }
+.size-row { cursor: pointer; }
+.size-row .qty { cursor: default; }
 
 /* Bags already added: one quiet line each */
 .bag-list { display: grid; gap: .5rem; }
@@ -659,7 +661,14 @@ sizesEl.innerHTML = SIZES.map(s => `
     </div>
   </div>`).join('');
 sizesEl.addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
+  const b = e.target.closest('button');
+  if (!b) {
+    /* Clicking anywhere else on the row works like its "+" */
+    const row = e.target.closest('.size-row'); if (!row) return;
+    const inc = row.querySelector('[data-key$="-inc"]');
+    if (!inc.disabled) openSheet(row.dataset.size, null, inc);
+    return;
+  }
   const [, size, act] = b.dataset.key.split('-');
   if (act === 'inc') openSheet(size, null, b);
   else changeCount(size, -1);
