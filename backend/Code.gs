@@ -249,7 +249,7 @@ function sendReceipt(values) {
   '<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:4px auto 0;background:#ffffff;border:1px solid #e6dfcf;border-radius:18px;box-shadow:0 12px 30px rgba(10,16,30,.12);">' +
   '<tr><td align="center" style="padding:22px 26px 20px;">' +
     '<div style="font:600 26px/1.15 Georgia,serif;color:#1d2f55;">Your order is crumbing soon!</div>' +
-    '<div style="margin-top:6px;font:15px/1.5 Helvetica,Arial,sans-serif;color:#7a8196;">Your order is in. Efxaristo, ' + esc(first) + '!</div>' +
+    '<div style="margin-top:6px;font:15px/1.5 Helvetica,Arial,sans-serif;color:#7a8196;">Efxaristo, ' + esc(first) + '!</div>' +
   '</td></tr></table>' +
 '</td></tr>' +
 '<tr><td style="padding:18px 28px 6px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e6dfcf;">' +
