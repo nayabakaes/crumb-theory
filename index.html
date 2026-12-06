@@ -245,6 +245,9 @@ body.sheet-open #sheet { transform: translate(-50%, 0); }
 .pay-secure svg { width: .95rem; height: .95rem; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .paxi-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .paxi-duo figure { position: relative; margin: 0; border-radius: 12px; overflow: hidden; aspect-ratio: 4 / 5; }
+.paxi-stack { display: grid; grid-template-rows: 1fr 1fr; gap: 8px; min-height: 0; }
+.paxi-stack figure { aspect-ratio: auto; min-height: 0; }
+.paxi-stack img { position: absolute; inset: 0; }
 .paxi-duo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .paxi-duo figcaption { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 4px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.01em; line-height: 1.3; color: #fff; background: rgba(15, 26, 48, 0.62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 input.invalid { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
@@ -424,7 +427,10 @@ body.open .scrim { opacity: 1; pointer-events: auto; }
       <h3 class="block-h" id="h-how-many">Paximadia (Greek biscotti)</h3>
       <div class="paxi-duo">
         <figure><img src="paximadia.jpg?v=2" alt="Original paximadia stacked high on a silver serving tray" width="1100" height="867"><figcaption>Original</figcaption></figure>
-        <figure><img src="toffee.jpg?v=2" alt="Vanilla-drizzled paximadia with nut crumble cooling on a wire rack" width="946" height="1100" loading="lazy"><figcaption>Dipped</figcaption></figure>
+        <div class="paxi-stack">
+          <figure><img src="drizzled.jpg" alt="Drizzled paximadia with white chocolate and chocolate toffee crumble" width="800" height="693" loading="lazy"><figcaption>Drizzled</figcaption></figure>
+          <figure><img src="dipped.jpg?v=2" alt="Half-dipped paximadia topped with nut crumble" width="781" height="800" loading="lazy"><figcaption>Dipped</figcaption></figure>
+        </div>
       </div>
       <p class="fill-note">Choose a size, then mix and match what goes inside.</p>
       <div class="sizes-list" id="sizes"></div>
