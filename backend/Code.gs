@@ -25,11 +25,20 @@ const ADDONS = { 'Mini Baklava Tray': 1500, 'Kourabiedes (6)': 1200 };
 
 const SHEET_NAME = 'Orders';
 const HEADERS = [
-  'Order #', 'Submitted', 'Status', 'Total', 'Name', 'Phone', 'Email',
+  'Order #', 'Submitted', 'Status', 'Flag', 'Delivery day', 'Confirmation sent', 'Customer confirmed', 'Receipt emailed',
+  'Total', 'Name', 'Phone', 'Email',
   'Delivery or pickup', 'Delivery address', 'Pickup ZIP',
   'Small bags', 'Large bags', 'Boxes of 24', 'Original pcs', 'Dipped pcs', 'Drizzled pcs',
   'Bag details', 'Add-ons', 'Note', 'Paid with', 'Paid at', 'Stripe payment',
 ];
+const TRACKING = ['Flag', 'Delivery day', 'Confirmation sent', 'Customer confirmed', 'Receipt emailed'];
+const CHECKBOXES = ['Confirmation sent', 'Customer confirmed'];
+
+// Status dropdown, in the order an order moves through.
+const STATUSES = ['Paid', 'Confirmed', 'Baking', 'Out for delivery', 'Ready for pickup', 'Delivered', 'Picked up',
+  'Canceled', 'Refunded', 'Awaiting payment', 'Not paid', 'Payment failed to start'];
+const ACTIVE = ['Paid', 'Confirmed', 'Baking', 'Out for delivery', 'Ready for pickup'];
+const DONE = ['Delivered', 'Picked up'];
 
 /* ---------------- Web endpoints ---------------- */
 
@@ -124,8 +133,10 @@ function saveRow(row) {
   lock.waitLock(20000);
   try {
     const sh = sheet();
-    sh.appendRow(HEADERS.map(h => row[h]));
-    sh.getRange(sh.getLastRow(), HEADERS.indexOf('Total') + 1).setNumberFormat('$#,##0.00');
+    sh.appendRow(HEADERS.map(h => row[h] == null ? '' : row[h]));
+    const r = sh.getLastRow();
+    sh.getRange(r, HEADERS.indexOf('Total') + 1).setNumberFormat('$#,##0.00');
+    CHECKBOXES.forEach(h => sh.getRange(r, HEADERS.indexOf(h) + 1).insertCheckboxes());
   } finally {
     lock.releaseLock();
   }
@@ -158,6 +169,7 @@ function reconcile() {
       console.error('reconcile row ' + (r + 1) + ': ' + err);
     }
   }
+  refreshFlags();
 }
 
 function markPaid(orderId, pi) {
@@ -170,14 +182,22 @@ function markPaid(orderId, pi) {
     if (!cell) throw new Error('Order not found: ' + orderId);
     const r = cell.getRow();
     const statusCell = sh.getRange(r, HEADERS.indexOf('Status') + 1);
-    if (statusCell.getValue() === 'Paid') return; // already done, don't email twice
+    if (!['Awaiting payment', 'Not paid', 'Payment failed to start'].includes(statusCell.getValue())) return; // already paid: don't email twice
     statusCell.setValue('Paid');
     sh.getRange(r, HEADERS.indexOf('Paid with') + 1).setValue(paidWith(pi));
     sh.getRange(r, HEADERS.indexOf('Paid at') + 1).setValue(new Date());
     sh.getRange(r, 1, 1, HEADERS.length).setBackground('#e8f3ec');
     const values = sh.getRange(r, 1, 1, HEADERS.length).getValues()[0];
     notify(values);
-    try { sendReceipt(values); } catch (err) { console.error('receipt ' + orderId + ': ' + err); }
+    let receipt;
+    try {
+      receipt = sendReceipt(values) ? 'Sent ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'MMM d, h:mm a') : 'No email given (text them)';
+    } catch (err) {
+      console.error('receipt ' + orderId + ': ' + err);
+      receipt = 'Failed: ' + String((err && err.message) || err).slice(0, 120);
+    }
+    sh.getRange(r, HEADERS.indexOf('Receipt emailed') + 1).setValue(receipt);
+    updateFlag(sh, r, new Date());
   } finally {
     lock.releaseLock();
   }
@@ -201,7 +221,7 @@ function notify(values, subjectPrefix) {
     let v = values[i];
     if (v instanceof Date) v = Utilities.formatDate(v, Session.getScriptTimeZone(), 'MMM d, h:mm a');
     if (h === 'Total') v = '$' + Number(v).toFixed(2);
-    return v === '' || v === 0 ? null : h + ': ' + v;
+    return v === '' || v === 0 || v === false || v == null ? null : h + ': ' + v;
   }).filter(Boolean);
   MailApp.sendEmail({
     to,
@@ -282,6 +302,7 @@ function sendReceipt(values) {
   GmailApp.sendEmail(email, 'Your order is crumbing soon! · Order ' + orderId, text, {
     htmlBody: html, name: 'Crumb Theory', replyTo: SUPPORT_EMAIL,
   });
+  return true;
 }
 
 /** Run from the editor to preview the receipt in your own inbox. */
@@ -350,19 +371,117 @@ function sheet() {
   if (!sh) sh = ss.insertSheet(SHEET_NAME, 0);
   if (sh.getLastRow() === 0) {
     sh.appendRow(HEADERS);
-    sh.setFrozenRows(1);
-    sh.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold').setBackground('#1d2f55').setFontColor('#ffffff');
-    sh.setColumnWidth(HEADERS.indexOf('Bag details') + 1, 320);
-    sh.getRange('B:B').setNumberFormat('MMM d, h:mm am/pm');
-    sh.getRange('U:U').setNumberFormat('MMM d, h:mm am/pm');
-    sh.getRange('F:F').setNumberFormat('@'); // phone as text
-    sh.getRange('J:J').setNumberFormat('@'); // ZIP as text (keeps leading zeros)
   } else {
+    // One-time move to the tracking layout: open up the tracking columns right after Status, keeping every order.
+    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    if (head[2] === 'Status' && head.indexOf('Flag') < 0) sh.insertColumnsAfter(3, TRACKING.length);
     // Keep the header row in step with HEADERS (e.g. after a flavor rename).
     const top = sh.getRange(1, 1, 1, HEADERS.length);
     if (top.getValues()[0].join('|') !== HEADERS.join('|')) top.setValues([HEADERS]);
   }
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('SHEET_LAYOUT') !== '2') { formatSheet(sh); props.setProperty('SHEET_LAYOUT', '2'); }
   return sh;
+}
+
+/** Header colors, number formats, the Status dropdown, checkboxes and the red "needs attention" highlight. */
+function formatSheet(sh) {
+  const col = h => HEADERS.indexOf(h) + 1;
+  const rows = Math.max(sh.getMaxRows() - 1, 1);
+  const whole = h => sh.getRange(2, col(h), rows, 1);
+  sh.setFrozenRows(1);
+  sh.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold').setBackground('#1d2f55').setFontColor('#ffffff');
+  sh.setColumnWidth(col('Flag'), 260);
+  sh.setColumnWidth(col('Bag details'), 320);
+  ['Submitted', 'Paid at'].forEach(h => whole(h).setNumberFormat('MMM d, h:mm am/pm'));
+  whole('Delivery day').setNumberFormat('ddd, MMM d');
+  whole('Delivery day').setDataValidation(SpreadsheetApp.newDataValidation().requireDate().setAllowInvalid(false)
+    .setHelpText('Pick the delivery or pickup day.').build());
+  ['Phone', 'Pickup ZIP'].forEach(h => whole(h).setNumberFormat('@'));
+  whole('Status').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATUSES, true).setAllowInvalid(true).build());
+  const last = Math.max(sh.getLastRow(), 2);
+  CHECKBOXES.forEach(h => sh.getRange(2, col(h), last - 1, 1).insertCheckboxes());
+  ['Flag', 'Receipt emailed'].forEach(h => whole(h).clearDataValidations());
+  whole('Flag').setFontColor('#a3332b').setFontWeight('bold').setWrap(true);
+  const all = sh.getRange(2, 1, rows, HEADERS.length);
+  const L = String.fromCharCode(64 + col('Flag'));
+  const rules = sh.getConditionalFormatRules().filter(r => !String(r.getBooleanCondition() && r.getBooleanCondition().getCriteriaValues()).includes('$' + L + '2<>""'));
+  rules.push(SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=$' + L + '2<>""').setBackground('#fde2e1').setRanges([all]).build());
+  sh.setConditionalFormatRules(rules);
+}
+
+/* ---------------- Follow-up tracking: flags for orders that need attention ---------------- */
+
+/** What (if anything) needs attention on one order. Empty string = all good. */
+function flagFor(v, sentNote, now) {
+  const get = h => v[HEADERS.indexOf(h)];
+  const status = get('Status');
+  if (!ACTIVE.includes(status)) return '';
+  const H = 3600 * 1000, flags = [];
+  const paidAt = get('Paid at') instanceof Date ? get('Paid at') : null;
+  const sent = get('Confirmation sent') === true, confirmed = get('Customer confirmed') === true;
+  const day = get('Delivery day') instanceof Date ? get('Delivery day') : null;
+  if (/^Failed/.test(String(get('Receipt emailed')))) flags.push('Receipt email failed: reach out another way');
+  if (!sent && paidAt) {
+    const hrs = (now - paidAt) / H;
+    if (hrs >= 24) flags.push('OVERDUE: not contacted within 24 hours');
+    else if (hrs >= 20) flags.push('Contact customer: 24-hour promise is almost up');
+  }
+  if (sent && !confirmed) {
+    const m = /Sent (\S+)/.exec(sentNote || '');
+    if (m && now - new Date(m[1]) >= 24 * H) flags.push('Customer hasn’t confirmed the date: follow up');
+  }
+  if ((confirmed || status !== 'Paid') && !day) flags.push('Add the delivery day');
+  if (day && !DONE.includes(status)) {
+    const end = new Date(day); end.setHours(23, 59, 59);
+    if (now > end) flags.push('Delivery day passed: mark Delivered or Picked up?');
+  }
+  return flags.join(' · ');
+}
+
+function updateFlag(sh, r, now) {
+  const v = sh.getRange(r, 1, 1, HEADERS.length).getValues()[0];
+  const note = sh.getRange(r, HEADERS.indexOf('Confirmation sent') + 1).getNote();
+  const flag = flagFor(v, note, now);
+  const cell = sh.getRange(r, HEADERS.indexOf('Flag') + 1);
+  const before = cell.getValue();
+  if (before !== flag) cell.setValue(flag);
+  return { before, flag, v };
+}
+
+/** Recomputes every flag (every 15 min) and emails you once when an order newly needs attention. */
+function refreshFlags() {
+  const sh = sheet(), now = new Date(), fresh = [];
+  for (let r = 2; r <= sh.getLastRow(); r++) {
+    const { before, flag, v } = updateFlag(sh, r, now);
+    if (flag && flag !== before) fresh.push(v[0] + ' · ' + v[HEADERS.indexOf('Name')] + ' · ' + (v[HEADERS.indexOf('Phone')] || v[HEADERS.indexOf('Email')]) + '\n   → ' + flag);
+  }
+  if (!fresh.length) return;
+  const to = PropertiesService.getScriptProperties().getProperty('NOTIFY_EMAIL') || 'indulge@greekcrumbtheory.com';
+  MailApp.sendEmail({
+    to,
+    subject: '🚩 ' + fresh.length + ' order' + (fresh.length > 1 ? 's need' : ' needs') + ' attention',
+    body: fresh.join('\n\n') + '\n\nOpen the sheet: ' + SpreadsheetApp.getActiveSpreadsheet().getUrl(),
+  });
+}
+
+/** Runs when someone edits the sheet: stamps when the confirmation went out, moves Status along, re-flags the row. */
+function onEdit(e) {
+  const sh = e.range.getSheet();
+  if (sh.getName() !== SHEET_NAME || e.range.getLastRow() < 2) return;
+  const col = h => HEADERS.indexOf(h) + 1, now = new Date();
+  for (let r = Math.max(e.range.getRow(), 2); r <= e.range.getLastRow(); r++) {
+    const inRange = h => col(h) >= e.range.getColumn() && col(h) <= e.range.getLastColumn();
+    if (inRange('Confirmation sent')) {
+      const box = sh.getRange(r, col('Confirmation sent'));
+      box.setNote(box.getValue() === true ? 'Sent ' + now.toISOString() : '');
+    }
+    if (inRange('Customer confirmed') && sh.getRange(r, col('Customer confirmed')).getValue() === true) {
+      const st = sh.getRange(r, col('Status'));
+      if (st.getValue() === 'Paid') st.setValue('Confirmed');
+    }
+    updateFlag(sh, r, now);
+  }
 }
 
 /** Run once from the editor: builds the Orders tab and turns on the 15-minute safety check. */
