@@ -168,6 +168,9 @@ body.sheet-open #sheet { transform: translate(-50%, 0); }
 .f-name { font-family: var(--display); font-size: 1.15rem; font-weight: 600; color: var(--navy); line-height: 1.15; text-wrap: balance; }
 .f-sub { font-size: .75rem; color: var(--muted); }
 .back-desc { font-size: .75rem; line-height: 1.35; margin-top: .2rem; text-wrap: balance; }
+.back.has-photo { position: relative; padding: 0; overflow: hidden; align-content: end; }
+.back-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.info.photo-back { position: relative; margin: 0 0 .45rem; padding: .25rem .55rem; border-radius: 999px; background: rgba(20, 28, 48, .72); color: #fff; }
 .info { font-size: .58rem; letter-spacing: .1em; text-transform: uppercase; color: var(--soft); margin-top: .3rem; }
 @media (prefers-reduced-motion: reduce) { .flip { transition: none; } }
 .fcard .qty { border: 0; border-top: 1px solid var(--line); justify-content: space-between; width: 100%; background: none; }
@@ -620,7 +623,7 @@ const SIZES = [
 ];
 const FLAVORS = [
   { key: 'classic', name: 'Classic', short: 'Classic', sub: 'Our original homemade Greek biscotti', desc: 'Twice-baked and lightly sweet. Made for dipping.' },
-  { key: 'vanilla', name: 'Dipped', short: 'Dipped', sub: 'Half dipped in vanilla, topped with nut crumble', desc: 'Our classic, half dipped in vanilla and finished with a nut crumble.' },
+  { key: 'vanilla', name: 'Dipped', short: 'Dipped', sub: 'Half dipped in vanilla, topped with nut crumble', photo: 'dipped.jpg', desc: 'Our classic, half dipped in vanilla and finished with a nut crumble.' },
   { key: 'chocolate', name: 'Drizzled', short: 'Drizzled', sub: 'Fully drizzled in vanilla, topped with nut crumble', desc: 'Our classic, fully drizzled in vanilla and finished with a nut crumble.' },
 ];
 const MAX_PER_SIZE = 10;
@@ -680,7 +683,7 @@ sheetFlavors.innerHTML = FLAVORS.map(f => `
   <div class="fcard" data-flavor="${f.key}">
     <div class="flip">
       <button type="button" class="face front" aria-label="${f.name}: see details"><span class="f-name">${f.name}</span><span class="f-sub">${f.sub}</span><span class="info">&#8635; Details</span></button>
-      <button type="button" class="face back" inert aria-label="${f.name}: flip back"><span class="back-desc">${f.desc}</span><span class="info">&#8634; Back</span></button>
+      <button type="button" class="face back${f.photo ? ' has-photo' : ''}" inert aria-label="${f.name}: flip back">${f.photo ? `<img class="back-photo" src="${f.photo}" alt="${f.desc}" loading="lazy"><span class="info photo-back">&#8634; Back</span>` : `<span class="back-desc">${f.desc}</span><span class="info">&#8634; Back</span>`}</button>
     </div>
     <div class="qty">
       <button type="button" data-act="dec" aria-label="One less ${f.name}">&minus;</button>
