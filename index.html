@@ -421,7 +421,7 @@ body.open .scrim { opacity: 1; pointer-events: auto; }
       <h3 class="block-h" id="h-how-many">Paximadia (Greek biscotti)</h3>
       <div class="paxi-duo">
         <figure><img src="paximadia.jpg?v=2" alt="Original paximadia stacked high on a silver serving tray" width="1100" height="867"><figcaption>Original</figcaption></figure>
-        <figure><img src="toffee.jpg?v=2" alt="Chocolate toffee crumble paximadia cooling on a wire rack" width="946" height="1100" loading="lazy"><figcaption>Dipped</figcaption></figure>
+        <figure><img src="toffee.jpg?v=2" alt="Vanilla-drizzled paximadia with nut crumble cooling on a wire rack" width="946" height="1100" loading="lazy"><figcaption>Dipped</figcaption></figure>
       </div>
       <p class="fill-note">Choose a size, then mix and match what goes inside.</p>
       <div class="sizes-list" id="sizes"></div>
@@ -623,7 +623,7 @@ const SIZES = [
 const FLAVORS = [
   { key: 'classic', name: 'Classic', short: 'Classic', sub: 'Our original homemade Greek biscotti', desc: 'Twice-baked and lightly sweet. Made for dipping.' },
   { key: 'vanilla', name: 'Vanilla Dipped', short: 'Vanilla', sub: 'Half dipped in vanilla, topped with nut crumble', desc: 'Our classic, half dipped in vanilla and finished with a nut crumble.' },
-  { key: 'chocolate', name: 'Chocolate Toffee Crumble', short: 'Toffee', sub: 'Chocolate-dipped, topped with nut crumble', desc: 'Our classic, dipped in chocolate and finished with a nut crumble.' },
+  { key: 'chocolate', name: 'Vanilla Drizzle', short: 'Drizzle', sub: 'Fully drizzled in vanilla, topped with nut crumble', desc: 'Our classic, fully drizzled in vanilla and finished with a nut crumble.' },
 ];
 const MAX_PER_SIZE = 10;
 const sizeOf = k => SIZES.find(s => s.key === k);
@@ -1105,7 +1105,7 @@ darkMQ.addEventListener?.('change', paintThemeBtn);
 
 // Preview the confirmation screen with a sample order: add #thank-you to the link.
 if (location.hash === '#thank-you') setTimeout(crumbBurst, 400);
-if (location.hash === '#thank-you') showThanks({ name: 'Eleni', contact: '(555) 014-2368', how: 'Local delivery', total: '$16', items: 'Small bag 1: 3 Classic, 1 Chocolate Toffee Crumble\nLarge bag 1: 8 Vanilla Dipped' });
+if (location.hash === '#thank-you') showThanks({ name: 'Eleni', contact: '(555) 014-2368', how: 'Local delivery', total: '$16', items: 'Small bag 1: 3 Classic, 1 Vanilla Drizzle\nLarge bag 1: 8 Vanilla Dipped' });
 </script>
 
 <canvas id="crumbs" aria-hidden="true"></canvas>
