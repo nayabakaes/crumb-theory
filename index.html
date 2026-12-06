@@ -61,6 +61,9 @@ img { max-width: 100%; }
   --track: #0d1527;
 }
 * { box-sizing: border-box; }
+/* Fast taps on + and − must not trigger iPhone double-tap zoom (pinch zoom still works) */
+html, button, .size-row, .fcard { touch-action: manipulation; }
+button { -webkit-tap-highlight-color: transparent; }
 body {
   background: var(--cream); color: var(--ink); font-family: var(--body); font-size: 16px; line-height: 1.6;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
