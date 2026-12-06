@@ -45,6 +45,7 @@ img { max-width: 100%; }
   /* The notebook page is paper in both themes, so these stay fixed. */
   --manila: #f0dfb4;
   --manila-edge: #d9c28a;
+  --notebook: #fdfaf1;
   --hand-ink: #1b2c52;
   --rule: rgba(52, 84, 150, .28);
   --margin: rgba(186, 64, 52, .5);
@@ -372,26 +373,43 @@ footer .greek { font-family: var(--display); font-style: italic; font-size: 1.15
 }
 .tab:hover { padding-left: 1rem; }
 .scrim { position: fixed; inset: 0; background: rgba(10, 16, 30, .5); opacity: 0; pointer-events: none; transition: opacity .3s; z-index: 30; }
+/* The Theory: a page torn out of a spiral notebook */
 .panel {
   position: fixed; z-index: 40;
   top: calc(env(safe-area-inset-top, 0px) + 1.5rem);
   bottom: calc(env(safe-area-inset-bottom, 0px) + 1.5rem);
   right: max(1.5rem, calc(env(safe-area-inset-right, 0px) + 1rem));
   width: min(34rem, calc(100% - 2.5rem));
-  background-color: var(--manila); color: var(--hand-ink);
-  border: 1px solid var(--manila-edge); border-radius: 6px;
-  box-shadow: 0 30px 70px rgba(10, 16, 30, .45), 0 6px 16px rgba(10, 16, 30, .25);
+  display: flex;
+  filter: drop-shadow(0 22px 34px rgba(10, 16, 30, .42)) drop-shadow(0 3px 6px rgba(10, 16, 30, .22));
   transform: translateX(calc(100% + 4rem)) rotate(2deg);
   transition: transform .45s cubic-bezier(.2, .8, .2, 1);
-  overflow-y: auto; overscroll-behavior: contain;
-  padding: 2.4rem 1.6rem 3rem 3.4rem;
-  background-image:
-    linear-gradient(to right, transparent 2.4rem, var(--margin) 2.4rem, var(--margin) calc(2.4rem + 1px), transparent calc(2.4rem + 1px)),
-    repeating-linear-gradient(to bottom, transparent 0 2.15rem, var(--rule) 2.15rem calc(2.15rem + 1px));
-  background-position: 0 0, 0 4.5rem;
-  background-attachment: local, local;
 }
-@media (max-width: 480px) { .panel { right: 1.25rem; width: calc(100% - 2.5rem); padding-left: 2.6rem; background-image: linear-gradient(to right, transparent 1.7rem, var(--margin) 1.7rem, var(--margin) calc(1.7rem + 1px), transparent calc(1.7rem + 1px)), repeating-linear-gradient(to bottom, transparent 0 2.15rem, var(--rule) 2.15rem calc(2.15rem + 1px)); } }
+.page {
+  --m: 3.1rem;
+  position: relative; flex: 1; min-height: 0;
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 2.4rem 1.6rem 3rem calc(var(--m) + 1rem);
+  color: var(--hand-ink);
+  border-radius: 0 4px 4px 0;
+  background-color: var(--notebook);
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, .95) 0 8px, rgba(255, 255, 255, 0) 20px),
+    linear-gradient(to right, rgba(120, 95, 60, .10) 0 14px, rgba(120, 95, 60, 0) 34px),
+    radial-gradient(circle at calc(100% - 5.2rem) 7.6rem, transparent 52px, rgba(140, 92, 48, .07) 53px, rgba(140, 92, 48, .16) 56px, rgba(140, 92, 48, .05) 59px, transparent 62px),
+    linear-gradient(to right, transparent var(--m), var(--margin) var(--m), var(--margin) calc(var(--m) + 1px), transparent calc(var(--m) + 1px)),
+    repeating-linear-gradient(to bottom, transparent 0 2.15rem, var(--rule) 2.15rem calc(2.15rem + 1px)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .38 0 0 0 0 .25 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-position: 0 0, 0 0, 0 0, 0 0, 0 4.5rem, 0 0;
+  background-attachment: scroll, scroll, local, local, local, local;
+  -webkit-mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='120' viewBox='0 0 16 120'%3E%3Cpath d='M16 0H7L10 5 5 10 9 15 3 21 8 26 4 31 11 36 6 42 8 47 2 53 9 58 5 63 12 68 6 74 9 79 3 85 10 90 6 95 11 100 4 106 8 111 5 116 7 120H16Z'/%3E%3C/svg%3E") left top / 16px 120px repeat-y,
+    linear-gradient(#000 0 0) right top / calc(100% - 15px) 100% no-repeat;
+          mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='120' viewBox='0 0 16 120'%3E%3Cpath d='M16 0H7L10 5 5 10 9 15 3 21 8 26 4 31 11 36 6 42 8 47 2 53 9 58 5 63 12 68 6 74 9 79 3 85 10 90 6 95 11 100 4 106 8 111 5 116 7 120H16Z'/%3E%3C/svg%3E") left top / 16px 120px repeat-y,
+    linear-gradient(#000 0 0) right top / calc(100% - 15px) 100% no-repeat;
+}
+@media (max-width: 480px) { .panel { right: 1.25rem; width: calc(100% - 2.5rem); } .page { --m: 2.3rem; padding-right: 1.2rem; } }
 body.open .panel { transform: rotate(-.6deg); }
 body.open .scrim { opacity: 1; pointer-events: auto; }
 .close { position: absolute; top: 1rem; right: 1rem; background: none; border: 0; font: inherit; font-size: .75rem; letter-spacing: .18em; text-transform: uppercase; color: var(--hand-ink); opacity: .7; cursor: pointer; }
@@ -597,16 +615,19 @@ body.open .scrim { opacity: 1; pointer-events: auto; }
 <button class="tab" id="tab" type="button" aria-controls="theory" aria-expanded="false">The Theory</button>
 <div class="scrim" id="scrim"></div>
 <aside class="panel" id="theory" aria-label="The Theory">
+ <div class="page">
   <button class="close" id="close" type="button">Close</button>
   <h2>The Theory</h2>
   <div class="letter">
     <p>I grew up around a family of Greek women who could always be found in the kitchen&mdash;every opportunity, always busy but never too busy to share a cup of coffee or hot tea, and always&mdash;<em>always</em> with a cookie made with love, tradition, and years of perfection. These cookies were a staple, shared with everyone stopping by: a quick stop, a planned visit, or a grab on your way out the door.</p>
     <p>As a little girl, I remember sitting at the table with the Greek ladies in our family, my sisters and I dipping the paximadia cookies in our yiayia's coffee. She was the only one not bothered by all the crumbs the cookies left behind in her mug. I think she could see the importance of this table scene: all ages enjoying a little time, coffee, and a <em>cookie</em> together, and how it became a staple of everyday chats.</p>
     <p>Today, I love having koulouria and paximadia in my cookie jar on my kitchen island, and it always makes me smile when I hear the lid open.</p>
-    <p>The beauty of the theory, for me, is that each Greek home has its own recipes, passed down from family and dear loved ones, those who are with us and those who are no longer with us but missed dearly. The variations come from different regions of Greece and various villages, with recipes changing slightly from a friend's or neighbor's batch. Today, I have taken several different recipes and tips from family, friends, and the sweet ladies at church, who stand tried and true by each recipe they happily share, and I have formed a paximadi that I hope you will enjoy. May it start your new tradition of everyone having a moment to sip, and possibly dip, a cookie. And if the crumbs find themselves in the bottom of your mug&hellip; then you're doing it right. Consider it proof.</p>
+    <p>The beauty of the theory, for me, is that each Greek home has its own recipes, passed down from family and dear loved ones, those who are with us and those who are no longer with us but missed dearly. The variations come from different regions of Greece and various villages, with recipes changing slightly from a friend's or neighbor's batch. Today, I have taken several different recipes and tips from family, friends, and the sweet ladies at church, who stand tried and true by each recipe they happily share, and I have formed a paximadi that I hope you will enjoy.</p>
+    <p>May it start your new tradition of everyone having a moment to sip, and possibly dip, a cookie. And if the crumbs find themselves in the bottom of your mug&hellip; then you're doing it right. Consider it proof.</p>
     <p><em>That's the theory of the crumb: a little time, a little sweetness, and a table worth sitting at.</em></p>
     <p class="sign">— [Name]</p>
   </div>
+ </div>
 </aside>
 
 <script>
