@@ -517,7 +517,7 @@ body.open .scrim { opacity: 1; pointer-events: auto; }
             <label class="sr" for="apt">Apt, suite or unit</label><input id="apt" name="apt" placeholder="Apt, suite or unit (optional)" autocomplete="shipping address-line2" enterkeyhint="next">
             <div class="addr-row">
               <label class="sr" for="city">City</label><input id="city" name="city" placeholder="City" autocomplete="shipping address-level2" enterkeyhint="next">
-              <label class="sr" for="state">State</label><input id="state" name="state" placeholder="State" autocomplete="shipping address-level1" autocapitalize="characters" enterkeyhint="next">
+              <label class="sr" for="state">State</label><input id="state" name="state" placeholder="State" list="us-states" autocomplete="shipping address-level1" autocapitalize="words" enterkeyhint="next"><datalist id="us-states"><option value="Alabama"><option value="Alaska"><option value="Arizona"><option value="Arkansas"><option value="California"><option value="Colorado"><option value="Connecticut"><option value="Delaware"><option value="District of Columbia"><option value="Florida"><option value="Georgia"><option value="Hawaii"><option value="Idaho"><option value="Illinois"><option value="Indiana"><option value="Iowa"><option value="Kansas"><option value="Kentucky"><option value="Louisiana"><option value="Maine"><option value="Maryland"><option value="Massachusetts"><option value="Michigan"><option value="Minnesota"><option value="Mississippi"><option value="Missouri"><option value="Montana"><option value="Nebraska"><option value="Nevada"><option value="New Hampshire"><option value="New Jersey"><option value="New Mexico"><option value="New York"><option value="North Carolina"><option value="North Dakota"><option value="Ohio"><option value="Oklahoma"><option value="Oregon"><option value="Pennsylvania"><option value="Rhode Island"><option value="South Carolina"><option value="South Dakota"><option value="Tennessee"><option value="Texas"><option value="Utah"><option value="Vermont"><option value="Virginia"><option value="Washington"><option value="West Virginia"><option value="Wisconsin"><option value="Wyoming"></datalist>
               <label class="sr" for="zip">ZIP</label><input id="zip" name="zip" placeholder="ZIP" inputmode="numeric" autocomplete="shipping postal-code" enterkeyhint="done">
             </div>
           </div>
@@ -660,6 +660,17 @@ const MAX_PER_SIZE = 10;
 const sizeOf = k => SIZES.find(s => s.key === k);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+const US_STATES = {AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming'};
+/* State: type to search the list; accepts a full name or 2-letter code and snaps to the 2-letter code */
+const stateCode = raw => {
+  const t = String(raw || '').trim().replace(/\.$/, '').toLowerCase(); if (!t) return '';
+  const hit = Object.entries(US_STATES).find(([a, n]) => a.toLowerCase() === t || n.toLowerCase() === t);
+  return hit ? hit[0] : '';
+};
+document.getElementById('state').addEventListener('change', e => {
+  const c = stateCode(e.target.value);
+  if (c) { e.target.value = c; e.target.classList.remove('invalid'); }
+});
 /* ---------- Order state: a list of bags, each with its own mix ---------- */
 let bags = [], nextId = 1;
 const newMix = () => Object.fromEntries(FLAVORS.map(f => [f.key, 0]));
@@ -962,6 +973,9 @@ form.addEventListener('submit', e => {
   if (isDelivery()) {
     const need = ['street', 'city', 'state', 'zip'].find(id => !v(id));
     if (need) return bad([need], 'Add your full delivery address.');
+    const sc = stateCode(v('state'));
+    if (!sc) return bad(['state'], 'Choose your state from the list.');
+    document.getElementById('state').value = sc;
   }
   if (howChoice() === 'Pickup' && !v('pickup-zip')) return bad(['pickup-zip'], 'Add your ZIP code so we can plan pickup spots near you.');
   if (!LIVE && !form.querySelector('input[name="pay"]:checked')) {
