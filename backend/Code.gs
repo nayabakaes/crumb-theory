@@ -20,7 +20,7 @@
 const PRICES = { small: 600, large: 1000, box: 2500 };
 const PIECES = { small: 4, large: 8, box: 24 };
 const SIZE_NAMES = { small: 'Small', large: 'Large', box: 'Box' };
-const FLAVORS = { classic: 'Classic', vanilla: 'Vanilla Dipped', chocolate: 'Vanilla Drizzle' };
+const FLAVORS = { classic: 'Classic', vanilla: 'Dipped', chocolate: 'Drizzled' };
 const ADDONS = { 'Mini Baklava Tray': 1500, 'Kourabiedes (6)': 1200 };
 
 const SHEET_NAME = 'Orders';
@@ -273,7 +273,7 @@ function previewReceipt() {
   const me = Session.getActiveUser().getEmail();
   const v = HEADERS.map(h => ({
     'Order #': 'CT-PREVIEW', 'Total': 16, 'Name': 'Eleni Example', 'Email': me, 'Delivery or pickup': 'Pickup',
-    'Bag details': 'Small 1: 2 Classic, 2 Vanilla Drizzle\nLarge 1: 8 Vanilla Dipped', 'Add-ons': '', 'Paid with': 'Apple Pay',
+    'Bag details': 'Small 1: 2 Classic, 2 Drizzled\nLarge 1: 8 Dipped', 'Add-ons': '', 'Paid with': 'Apple Pay',
   }[h] ?? ''));
   sendReceipt(v);
   console.log('Preview receipt sent to ' + me);

@@ -622,8 +622,8 @@ const SIZES = [
 ];
 const FLAVORS = [
   { key: 'classic', name: 'Classic', short: 'Classic', sub: 'Our original homemade Greek biscotti', desc: 'Twice-baked and lightly sweet. Made for dipping.' },
-  { key: 'vanilla', name: 'Vanilla Dipped', short: 'Vanilla', sub: 'Half dipped in vanilla, topped with nut crumble', desc: 'Our classic, half dipped in vanilla and finished with a nut crumble.' },
-  { key: 'chocolate', name: 'Vanilla Drizzle', short: 'Drizzle', sub: 'Fully drizzled in vanilla, topped with nut crumble', desc: 'Our classic, fully drizzled in vanilla and finished with a nut crumble.' },
+  { key: 'vanilla', name: 'Dipped', short: 'Dipped', sub: 'Half dipped in vanilla, topped with nut crumble', desc: 'Our classic, half dipped in vanilla and finished with a nut crumble.' },
+  { key: 'chocolate', name: 'Drizzled', short: 'Drizzled', sub: 'Fully drizzled in vanilla, topped with nut crumble', desc: 'Our classic, fully drizzled in vanilla and finished with a nut crumble.' },
 ];
 const MAX_PER_SIZE = 10;
 const sizeOf = k => SIZES.find(s => s.key === k);
@@ -1105,7 +1105,7 @@ darkMQ.addEventListener?.('change', paintThemeBtn);
 
 // Preview the confirmation screen with a sample order: add #thank-you to the link.
 if (location.hash === '#thank-you') setTimeout(crumbBurst, 400);
-if (location.hash === '#thank-you') showThanks({ name: 'Eleni', contact: '(555) 014-2368', how: 'Local delivery', total: '$16', items: 'Small bag 1: 3 Classic, 1 Vanilla Drizzle\nLarge bag 1: 8 Vanilla Dipped' });
+if (location.hash === '#thank-you') showThanks({ name: 'Eleni', contact: '(555) 014-2368', how: 'Local delivery', total: '$16', items: 'Small bag 1: 3 Classic, 1 Drizzled\nLarge bag 1: 8 Dipped' });
 </script>
 
 <canvas id="crumbs" aria-hidden="true"></canvas>
