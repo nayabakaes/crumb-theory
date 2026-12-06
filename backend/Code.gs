@@ -27,7 +27,7 @@ const SHEET_NAME = 'Orders';
 const HEADERS = [
   'Order #', 'Submitted', 'Status', 'Total', 'Name', 'Phone', 'Email',
   'Delivery or pickup', 'Delivery address', 'Pickup ZIP',
-  'Small bags', 'Large bags', 'Boxes of 24', 'Classic pcs', 'Vanilla pcs', 'Toffee pcs',
+  'Small bags', 'Large bags', 'Boxes of 24', 'Original pcs', 'Dipped pcs', 'Drizzled pcs',
   'Bag details', 'Add-ons', 'Note', 'Paid with', 'Paid at', 'Stripe payment',
 ];
 
@@ -77,12 +77,26 @@ function createOrder(o) {
     'metadata[order_id]': orderId,
   };
   // No Stripe receipt_email: customers get our own branded receipt from indulge@ instead (see sendReceipt).
-  const pi = stripe('post', 'payment_intents', params);
+  // If Stripe can't start the payment, still save the order so the customer's details are never lost.
+  let pi;
+  try {
+    pi = stripe('post', 'payment_intents', params);
+  } catch (err) {
+    pi = { id: 'Stripe error: ' + String((err && err.message) || err).slice(0, 200) };
+    const row = orderRow(orderId, priced, o, name, phone, email, method, pi, 'Payment failed to start');
+    saveRow(row);
+    try { notify(HEADERS.map(h => row[h]), 'Order needs follow-up (payment did not start) '); } catch (e) { console.error(e); }
+    throw err;
+  }
+  saveRow(orderRow(orderId, priced, o, name, phone, email, method, pi, 'Awaiting payment'));
+  return { orderId, clientSecret: pi.client_secret, amount: priced.total };
+}
 
-  const row = {
+function orderRow(orderId, priced, o, name, phone, email, method, pi, status) {
+  return {
     'Order #': orderId,
     'Submitted': new Date(),
-    'Status': 'Awaiting payment',
+    'Status': status,
     'Total': priced.total / 100,
     'Name': name,
     'Phone': phone,
@@ -93,9 +107,9 @@ function createOrder(o) {
     'Small bags': priced.counts.small,
     'Large bags': priced.counts.large,
     'Boxes of 24': priced.counts.box,
-    'Classic pcs': priced.pieces.classic,
-    'Vanilla pcs': priced.pieces.vanilla,
-    'Toffee pcs': priced.pieces.chocolate,
+    'Original pcs': priced.pieces.classic,
+    'Dipped pcs': priced.pieces.vanilla,
+    'Drizzled pcs': priced.pieces.chocolate,
     'Bag details': priced.details.join('\n'),
     'Add-ons': priced.addOns.join(', '),
     'Note': clean(o.note, 1000),
@@ -103,6 +117,9 @@ function createOrder(o) {
     'Paid at': '',
     'Stripe payment': pi.id,
   };
+}
+
+function saveRow(row) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -112,7 +129,6 @@ function createOrder(o) {
   } finally {
     lock.releaseLock();
   }
-  return { orderId, clientSecret: pi.client_secret, amount: priced.total };
 }
 
 function confirmOrder(orderId, piId) {
@@ -179,7 +195,7 @@ function paidWith(pi) {
   return d.type.replace(/_/g, ' ');
 }
 
-function notify(values) {
+function notify(values, subjectPrefix) {
   const to = PropertiesService.getScriptProperties().getProperty('NOTIFY_EMAIL') || 'indulge@greekcrumbtheory.com';
   const lines = HEADERS.map((h, i) => {
     let v = values[i];
@@ -189,7 +205,7 @@ function notify(values) {
   }).filter(Boolean);
   MailApp.sendEmail({
     to,
-    subject: 'New paid order ' + values[0] + ' · $' + Number(values[HEADERS.indexOf('Total')]).toFixed(2),
+    subject: (subjectPrefix || 'New paid order ') + values[0] + ' · $' + Number(values[HEADERS.indexOf('Total')]).toFixed(2),
     body: lines.join('\n') + '\n\nOpen the sheet: ' + SpreadsheetApp.getActiveSpreadsheet().getUrl(),
   });
 }
