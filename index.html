@@ -254,6 +254,19 @@ body.sheet-open #sheet { transform: translate(-50%, 0); }
 .paxi-stack img { position: absolute; inset: 0; }
 .paxi-duo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .paxi-duo figcaption { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 4px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.01em; line-height: 1.3; color: #fff; background: rgba(15, 26, 48, 0.62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+/* Tap a photo to see it bigger; tap outside it (or press Esc) to close */
+.paxi-duo figure { cursor: zoom-in; }
+.paxi-duo figure:focus-visible { outline: 2px solid var(--soft); outline-offset: 2px; }
+.lightbox { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: max(1.25rem, env(safe-area-inset-top, 0px)) 1.25rem max(1.25rem, env(safe-area-inset-bottom, 0px));
+  background: rgba(8, 12, 24, .82); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); cursor: zoom-out; opacity: 0; transition: opacity .2s; }
+.lightbox[hidden] { display: none; }
+.lightbox.show { opacity: 1; }
+.lightbox figure { margin: 0; display: grid; justify-items: center; gap: .6rem; cursor: default; transform: scale(.94); transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
+.lightbox.show figure { transform: none; }
+.lightbox img { display: block; max-width: min(92vw, 44rem); max-height: 78vh; width: auto; height: auto; border-radius: 14px; box-shadow: 0 30px 70px rgba(0, 0, 0, .5); }
+.lightbox figcaption { font-family: var(--display); font-size: 1.3rem; font-weight: 600; color: #f3ecdc; }
+.lightbox-x { position: absolute; top: max(1rem, env(safe-area-inset-top, 0px)); right: 1rem; width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .14); color: #fff; font-size: 1.4rem; line-height: 1; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .lightbox, .lightbox figure { transition: none; } }
 input.invalid { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
 .addr-card input.invalid { box-shadow: inset 0 0 0 2px var(--warn); }
 .sizes-list.invalid .qty { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
@@ -581,6 +594,10 @@ body.open .scrim { opacity: 1; pointer-events: auto; }
   </footer>
 </main>
 
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Photo" hidden>
+  <button type="button" class="lightbox-x" aria-label="Close photo">&times;</button>
+  <figure><img id="lightbox-img" alt=""><figcaption id="lightbox-cap"></figcaption></figure>
+</div>
 <div class="sheet-scrim" id="sheet-scrim"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1" inert>
   <div class="sheet-head">
@@ -1158,6 +1175,32 @@ darkMQ.addEventListener?.('change', paintThemeBtn);
 // Preview the confirmation screen with a sample order: add #thank-you to the link.
 if (location.hash === '#thank-you') setTimeout(crumbBurst, 400);
 if (location.hash === '#thank-you') showThanks({ name: 'Eleni', contact: '(555) 014-2368', how: 'Local delivery', total: '$16', items: 'Small bag 1: 3 Original, 1 Drizzled\nLarge bag 1: 8 Dipped' });
+
+/* ---------- Photo lightbox ---------- */
+(() => {
+  const box = document.getElementById('lightbox'), img = document.getElementById('lightbox-img'), cap = document.getElementById('lightbox-cap');
+  let opener = null;
+  const close = () => {
+    box.classList.remove('show');
+    setTimeout(() => { box.hidden = true; img.removeAttribute('src'); }, 200);
+    document.documentElement.style.overflow = '';
+    opener?.focus({ preventScroll: true });
+  };
+  document.querySelectorAll('.paxi-duo figure').forEach(fig => {
+    const pic = fig.querySelector('img'), label = fig.querySelector('figcaption')?.textContent || '';
+    fig.tabIndex = 0; fig.setAttribute('role', 'button'); fig.setAttribute('aria-label', `View ${label} photo larger`);
+    const open = () => {
+      opener = fig; img.src = pic.currentSrc || pic.src; img.alt = pic.alt; cap.textContent = label;
+      box.hidden = false; document.documentElement.style.overflow = 'hidden';
+      requestAnimationFrame(() => box.classList.add('show'));
+      box.querySelector('.lightbox-x').focus({ preventScroll: true });
+    };
+    fig.addEventListener('click', open);
+    fig.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+  });
+  box.addEventListener('click', e => { if (e.target !== img) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !box.hidden) close(); });
+})();
 </script>
 
 <canvas id="crumbs" aria-hidden="true"></canvas>
