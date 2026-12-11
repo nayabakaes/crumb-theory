@@ -11,6 +11,7 @@
  * Settings (Apps Script → Project Settings → Script properties). Never put these in the website code:
  *  STRIPE_SECRET_KEY  sk_test_... while testing, sk_live_... when you go live
  *  NOTIFY_EMAIL       where "new paid order" emails go (defaults to indulge@greekcrumbtheory.com)
+ *  NTFY_TOPIC         secret ntfy channel name for phone pushes (ntfy app → subscribe to the same name)
  *
  * One-time: run setup() from the editor, approve the permissions, then Deploy → New deployment →
  * Web app (Execute as: Me, Who has access: Anyone) and copy the Web app URL into the website.
@@ -95,6 +96,7 @@ function createOrder(o) {
     const row = orderRow(orderId, priced, o, name, phone, email, method, pi, 'Payment failed to start');
     saveRow(row);
     try { notify(HEADERS.map(h => row[h]), 'Order needs follow-up (payment did not start) '); } catch (e) { console.error(e); }
+    try { pushOrder(HEADERS.map(h => row[h]), true); } catch (e) { console.error(e); }
     throw err;
   }
   saveRow(orderRow(orderId, priced, o, name, phone, email, method, pi, 'Awaiting payment'));
@@ -188,6 +190,7 @@ function markPaid(orderId, pi) {
     sh.getRange(r, HEADERS.indexOf('Paid at') + 1).setValue(new Date());
     sh.getRange(r, 1, 1, HEADERS.length).setBackground('#e8f3ec');
     const values = sh.getRange(r, 1, 1, HEADERS.length).getValues()[0];
+    try { pushOrder(values, false); } catch (err) { console.error('push ' + orderId + ': ' + err); }
     notify(values);
     let receipt;
     try {
@@ -484,11 +487,98 @@ function onEdit(e) {
   }
 }
 
-/** Run once from the editor: builds the Orders tab and turns on the 15-minute safety check. */
+/* ---------------- Phone pushes (ntfy app) ---------------- */
+// ntfy.sh is a public relay: anyone who knows the channel name can read it, so the name lives only in
+// Script properties (NTFY_TOPIC) and pushes leave out phone numbers, emails, addresses and notes.
+
+function push(title, message, opts) {
+  const topic = PropertiesService.getScriptProperties().getProperty('NTFY_TOPIC');
+  if (!topic) return;
+  const res = UrlFetchApp.fetch('https://ntfy.sh/', {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(Object.assign({ topic, title, message, click: SpreadsheetApp.getActiveSpreadsheet().getUrl() }, opts || {})),
+    muteHttpExceptions: true,
+  });
+  if (res.getResponseCode() >= 300) throw new Error('ntfy ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
+}
+
+/** One push per order, with what's left to bake across all open orders. */
+function pushOrder(values, failed) {
+  const get = h => values[HEADERS.indexOf(h)];
+  const first = String(get('Name') || '').trim().split(/\s+/)[0] || 'Someone';
+  const lines = [first + ' · ' + get('Delivery or pickup')];
+  if (get('Bag details')) lines.push(String(get('Bag details')));
+  if (get('Add-ons')) lines.push('+ ' + get('Add-ons'));
+  if (get('Note')) lines.push('📝 Has a note (see sheet)');
+  lines.push('', 'To bake, all open orders:', bakeLines(bakeTotals()).join('\n'));
+  if (failed) lines.unshift('⚠️ Payment did not go through. Contact them (details in sheet).');
+  push((failed ? '⚠️ Order needs follow-up' : '🧺 New order') + ' · $' + Number(get('Total')).toFixed(2),
+    lines.join('\n'), { tags: [failed ? 'warning' : 'bread'], priority: failed ? 5 : 4 });
+}
+
+/** Adds up every open (paid, not yet delivered/picked up) order. */
+function bakeTotals() {
+  const sh = sheet(), n = sh.getLastRow() - 1;
+  const t = { orders: 0, original: 0, dipped: 0, drizzled: 0, small: 0, large: 0, box: 0, addOns: {}, days: {} };
+  if (n < 1) return t;
+  const col = h => HEADERS.indexOf(h);
+  sh.getRange(2, 1, n, HEADERS.length).getValues().forEach(v => {
+    if (!ACTIVE.includes(v[col('Status')])) return;
+    const num = h => Number(v[col(h)]) || 0;
+    t.orders++;
+    t.original += num('Original pcs'); t.dipped += num('Dipped pcs'); t.drizzled += num('Drizzled pcs');
+    t.small += num('Small bags'); t.large += num('Large bags'); t.box += num('Boxes of 24');
+    String(v[col('Add-ons')] || '').split(', ').filter(Boolean).forEach(a => { t.addOns[a] = (t.addOns[a] || 0) + 1; });
+    const d = v[col('Delivery day')];
+    const day = d instanceof Date ? Utilities.formatDate(d, Session.getScriptTimeZone(), 'EEE MMM d') : 'No day set';
+    const dd = t.days[day] = t.days[day] || { orders: 0, pcs: 0, sort: d instanceof Date ? d.getTime() : Infinity };
+    dd.orders++; dd.pcs += num('Original pcs') + num('Dipped pcs') + num('Drizzled pcs');
+  });
+  return t;
+}
+
+function bakeLines(t) {
+  if (!t.orders) return ['Nothing open right now.'];
+  const pcs = t.original + t.dipped + t.drizzled;
+  const lines = ['Original ' + t.original + ' · Dipped ' + t.dipped + ' · Drizzled ' + t.drizzled + ' = ' + pcs + ' pcs'];
+  const bags = [['Small', t.small], ['Large', t.large], ['Box', t.box]].filter(b => b[1]).map(b => b[1] + ' ' + b[0]);
+  if (bags.length) lines.push('Bags: ' + bags.join(' · '));
+  Object.keys(t.addOns).forEach(a => lines.push(a + ': ' + t.addOns[a]));
+  lines.push(t.orders + ' open order' + (t.orders > 1 ? 's' : ''));
+  return lines;
+}
+
+/** Daily morning push: everything left to bake, split by delivery day, plus yesterday's sales. */
+function morningSummary() {
+  const t = bakeTotals(), lines = bakeLines(t);
+  const days = Object.keys(t.days).sort((a, b) => t.days[a].sort - t.days[b].sort);
+  if (days.length > 1 || (days.length === 1 && days[0] !== 'No day set')) {
+    lines.push('', 'By day:');
+    days.forEach(d => lines.push(d + ': ' + t.days[d].pcs + ' pcs, ' + t.days[d].orders + ' order' + (t.days[d].orders > 1 ? 's' : '')));
+  }
+  const tz = Session.getScriptTimeZone(), sh = sheet(), n = sh.getLastRow() - 1;
+  const y = Utilities.formatDate(new Date(Date.now() - 864e5), tz, 'yyyy-MM-dd');
+  let count = 0, sales = 0;
+  if (n > 0) sh.getRange(2, 1, n, HEADERS.length).getValues().forEach(v => {
+    const paid = v[HEADERS.indexOf('Paid at')];
+    if (paid instanceof Date && Utilities.formatDate(paid, tz, 'yyyy-MM-dd') === y) { count++; sales += Number(v[HEADERS.indexOf('Total')]) || 0; }
+  });
+  lines.push('', 'Yesterday: ' + count + ' order' + (count === 1 ? '' : 's') + ' · $' + sales.toFixed(2));
+  push('☀️ Bake plan · ' + Utilities.formatDate(new Date(), tz, 'EEE MMM d'), lines.join('\n'), { tags: ['sunrise'], priority: 3 });
+}
+
+/** Run from the editor to check both phones get pushes. */
+function testPush() {
+  push('🧺 Test from Crumb Theory', 'If you can read this, order alerts are working.\n\n' + bakeLines(bakeTotals()).join('\n'), { tags: ['bread'] });
+}
+
+/** Run once from the editor: builds the Orders tab and turns on the 15-minute safety check and the 7am bake plan. */
 function setup() {
   sheet();
-  const has = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'reconcile');
-  if (!has) ScriptApp.newTrigger('reconcile').timeBased().everyMinutes(15).create();
+  const triggers = ScriptApp.getProjectTriggers().map(t => t.getHandlerFunction());
+  if (!triggers.includes('reconcile')) ScriptApp.newTrigger('reconcile').timeBased().everyMinutes(15).create();
+  if (!triggers.includes('morningSummary')) ScriptApp.newTrigger('morningSummary').timeBased().everyDays(1).atHour(7).inTimezone('America/New_York').create();
   const key = PropertiesService.getScriptProperties().getProperty('STRIPE_SECRET_KEY');
   console.log(key ? 'Stripe key found (' + key.slice(0, 8) + '…). Setup complete.' : 'Setup complete. Now add STRIPE_SECRET_KEY in Script properties.');
 }
