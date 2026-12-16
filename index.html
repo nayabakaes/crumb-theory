@@ -1037,8 +1037,24 @@ function orderPayload() {
     address: isDelivery() ? [v('street'), v('apt'), v('city'), [v('state'), v('zip')].filter(Boolean).join(' ')].filter(Boolean).join(', ') : '',
     pickupZip: isDelivery() ? '' : v('pickup-zip'),
     note: document.getElementById('notes').value.trim(),
+    source: cameFromBag() ? 'QR scan' : '',
   };
 }
+/* ---------- Bag QR scans ----------
+   The bag QR code sends people to ?from=bag. Log the scan once, then drop the tag from the address bar
+   so a refresh or a shared link isn't counted again. Orders within 30 days of a scan count as "QR scan". */
+function store(k, v) { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch (e) { return null; } }
+function cameFromBag() { return Date.now() - Number(store('ct-scanned') || 0) < 30 * 864e5; }
+(function logBagScan() {
+  const q = new URLSearchParams(location.search);
+  if (q.get('from') !== 'bag') return;
+  let id = store('ct-visitor');
+  if (!id) { id = Math.random().toString(36).slice(2, 10); store('ct-visitor', id); }
+  store('ct-scanned', String(Date.now()));
+  q.delete('from');
+  history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+  if (ORDERS_URL) fetch(ORDERS_URL, { method: 'POST', body: JSON.stringify({ action: 'scan', visitor: id }), keepalive: true }).catch(() => {});
+})();
 async function api(body) {
   const res = await fetch(ORDERS_URL, { method: 'POST', body: JSON.stringify(body) });
   const data = await res.json();

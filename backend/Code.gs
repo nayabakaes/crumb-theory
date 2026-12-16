@@ -30,7 +30,7 @@ const HEADERS = [
   'Total', 'Name', 'Phone', 'Email',
   'Delivery or pickup', 'Delivery address', 'Pickup ZIP',
   'Small bags', 'Large bags', 'Boxes of 24', 'Original pcs', 'Dipped pcs', 'Drizzled pcs',
-  'Bag details', 'Add-ons', 'Note', 'Paid with', 'Paid at', 'Stripe payment',
+  'Bag details', 'Add-ons', 'Note', 'Paid with', 'Paid at', 'Stripe payment', 'Source',
 ];
 const TRACKING = ['Flag', 'Delivery day', 'Confirmation sent', 'Customer confirmed', 'Receipt emailed'];
 const CHECKBOXES = ['Confirmation sent', 'Customer confirmed'];
@@ -51,6 +51,7 @@ function doPost(e) {
   try {
     const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (req.action === 'create') return json(createOrder(req.order || {}));
+    if (req.action === 'scan') return json(logScan(req));
     if (req.action === 'confirm') return json(confirmOrder(String(req.orderId || ''), String(req.paymentIntent || '')));
     return json({ error: 'Unknown request.' });
   } catch (err) {
@@ -127,6 +128,7 @@ function orderRow(orderId, priced, o, name, phone, email, method, pi, status) {
     'Paid with': '',
     'Paid at': '',
     'Stripe payment': pi.id,
+    'Source': o.source === 'QR scan' ? 'QR scan' : '',
   };
 }
 
@@ -557,15 +559,139 @@ function morningSummary() {
     lines.push('', 'By day:');
     days.forEach(d => lines.push(d + ': ' + t.days[d].pcs + ' pcs, ' + t.days[d].orders + ' order' + (t.days[d].orders > 1 ? 's' : '')));
   }
-  const tz = Session.getScriptTimeZone(), sh = sheet(), n = sh.getLastRow() - 1;
+  const tz = Session.getScriptTimeZone();
   const y = Utilities.formatDate(new Date(Date.now() - 864e5), tz, 'yyyy-MM-dd');
-  let count = 0, sales = 0;
-  if (n > 0) sh.getRange(2, 1, n, HEADERS.length).getValues().forEach(v => {
-    const paid = v[HEADERS.indexOf('Paid at')];
-    if (paid instanceof Date && Utilities.formatDate(paid, tz, 'yyyy-MM-dd') === y) { count++; sales += Number(v[HEADERS.indexOf('Total')]) || 0; }
-  });
-  lines.push('', 'Yesterday: ' + count + ' order' + (count === 1 ? '' : 's') + ' · $' + sales.toFixed(2));
+  try {
+    const st = dayStats(y), all = allTimeConversion();
+    recordDay(st);
+    lines.push('', 'Yesterday: ' + st.orders + ' order' + (st.orders === 1 ? '' : 's') + ' · $' + st.sales.toFixed(2));
+    lines.push('Bag scans: ' + st.scans + ' (' + st.people + ' people) · ' + st.qrOrders + ' QR order' + (st.qrOrders === 1 ? '' : 's') + ' · conversion ' + pct(st.rate));
+    lines.push('All-time QR conversion: ' + pct(all.rate) + ' (' + all.qrOrders + ' of ' + all.people + ')');
+  } catch (err) { console.error('stats ' + err); }
+  const qr = PropertiesService.getScriptProperties().getProperty('QR_PROBLEM');
+  lines.push(qr ? '🚨 Bag QR: ' + qr : '✅ Bag QR code working');
   push('☀️ Bake plan · ' + Utilities.formatDate(new Date(), tz, 'EEE MMM d'), lines.join('\n'), { tags: ['sunrise'], priority: 3 });
+}
+
+/* ---------------- QR scans, daily stats and conversion ---------------- */
+// The bag QR (QR.io) sends people to greekcrumbtheory.com/?from=bag. The site logs each scan here once,
+// and tags an order "QR scan" if that phone scanned a bag in the last 30 days.
+
+const QR_LINK = 'https://qr.codes/M7aBSI';
+const SCANS_SHEET = 'Scans';
+const STATS_SHEET = 'Daily stats';
+const STATS_HEADERS = ['Date', 'Scans', 'People who scanned', 'Paid orders', 'Paid orders from QR', 'Sales', 'QR conversion'];
+
+function logScan(req) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(SCANS_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(SCANS_SHEET);
+    sh.appendRow(['Scanned at', 'Phone (anonymous id)']);
+    sh.getRange(1, 1, 1, 2).setFontWeight('bold').setBackground('#1d2f55').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    sh.getRange('A:A').setNumberFormat('MMM d, h:mm am/pm');
+  }
+  sh.appendRow([new Date(), clean(req.visitor, 20) || 'unknown']);
+  return { ok: true };
+}
+
+/** Scans, orders and conversion for one day (yyyy-MM-dd in the script's time zone). */
+function dayStats(day) {
+  const tz = Session.getScriptTimeZone(), same = d => d instanceof Date && Utilities.formatDate(d, tz, 'yyyy-MM-dd') === day;
+  const st = { day, scans: 0, people: 0, orders: 0, qrOrders: 0, sales: 0 };
+  const scans = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCANS_SHEET);
+  if (scans && scans.getLastRow() > 1) {
+    const ids = {};
+    scans.getRange(2, 1, scans.getLastRow() - 1, 2).getValues().forEach(v => { if (same(v[0])) { st.scans++; ids[v[1]] = 1; } });
+    st.people = Object.keys(ids).length;
+  }
+  const sh = sheet(), n = sh.getLastRow() - 1, col = h => HEADERS.indexOf(h);
+  if (n > 0) sh.getRange(2, 1, n, HEADERS.length).getValues().forEach(v => {
+    if (!same(v[col('Paid at')]) || ['Canceled', 'Refunded'].includes(v[col('Status')])) return;
+    st.orders++; st.sales += Number(v[col('Total')]) || 0;
+    if (v[col('Source')] === 'QR scan') st.qrOrders++;
+  });
+  st.rate = st.people ? st.qrOrders / st.people : null;
+  return st;
+}
+
+function pct(x) { return x == null ? 'n/a' : Math.round(x * 100) + '%'; }
+
+/** Adds (or refreshes) one row per day on the "Daily stats" tab. QR conversion = paid QR orders ÷ people who scanned. */
+function recordDay(st) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(STATS_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(STATS_SHEET);
+    sh.appendRow(STATS_HEADERS);
+    sh.getRange(1, 1, 1, STATS_HEADERS.length).setFontWeight('bold').setBackground('#1d2f55').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+  }
+  const date = Utilities.parseDate(st.day, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  let r = sh.getLastRow() + 1;
+  if (sh.getLastRow() > 1) {
+    const days = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(v => v[0] instanceof Date ? Utilities.formatDate(v[0], Session.getScriptTimeZone(), 'yyyy-MM-dd') : '');
+    const i = days.indexOf(st.day);
+    if (i >= 0) r = i + 2;
+  }
+  sh.getRange(r, 1, 1, 6).setValues([[date, st.scans, st.people, st.orders, st.qrOrders, st.sales]]);
+  sh.getRange(r, 7).setFormula('=IF(C' + r + '>0, E' + r + '/C' + r + ', "")');
+  sh.getRange(r, 1).setNumberFormat('ddd, MMM d');
+  sh.getRange(r, 6).setNumberFormat('$#,##0.00');
+  sh.getRange(r, 7).setNumberFormat('0%');
+}
+
+/** All-time QR conversion: people who scanned and later paid ÷ everyone who scanned. */
+function allTimeConversion() {
+  const scans = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCANS_SHEET);
+  if (!scans || scans.getLastRow() < 2) return { people: 0, qrOrders: 0, rate: null };
+  const people = Object.keys(scans.getRange(2, 2, scans.getLastRow() - 1, 1).getValues().reduce((o, v) => (o[v[0]] = 1, o), {})).length;
+  const sh = sheet(), n = sh.getLastRow() - 1, col = h => HEADERS.indexOf(h);
+  let qrOrders = 0;
+  if (n > 0) sh.getRange(2, 1, n, HEADERS.length).getValues().forEach(v => {
+    if (v[col('Source')] === 'QR scan' && v[col('Paid at')] instanceof Date && !['Canceled', 'Refunded'].includes(v[col('Status')])) qrOrders++;
+  });
+  return { people, qrOrders, rate: people ? qrOrders / people : null };
+}
+
+/* ---------------- Bag QR health check (hourly) ---------------- */
+
+/** Empty string if the bag QR lands on the site; otherwise what's wrong. */
+function checkQr() {
+  try {
+    const r = UrlFetchApp.fetch(QR_LINK, { followRedirects: false, muteHttpExceptions: true });
+    const to = String(r.getHeaders()['Location'] || r.getHeaders()['location'] || '');
+    if (r.getResponseCode() < 300 || r.getResponseCode() >= 400) {
+      return /deactivat/i.test(r.getContentText()) ? 'QR.io has DEACTIVATED the code (plan or payment problem)' : 'QR.io is not forwarding (HTTP ' + r.getResponseCode() + ')';
+    }
+    if (!/^https:\/\/(www\.)?greekcrumbtheory\.com\//.test(to)) return 'QR.io now sends people to ' + (to || 'nowhere') + ' instead of greekcrumbtheory.com';
+    const site = UrlFetchApp.fetch(to, { muteHttpExceptions: true });
+    if (site.getResponseCode() !== 200 || !/Crumb Theory/.test(site.getContentText())) return 'The website is not loading (HTTP ' + site.getResponseCode() + ')';
+    return '';
+  } catch (err) {
+    return 'Could not reach QR.io: ' + String((err && err.message) || err).slice(0, 120);
+  }
+}
+
+function qrHealth() {
+  const props = PropertiesService.getScriptProperties();
+  let problem = checkQr();
+  if (problem) { Utilities.sleep(20000); problem = checkQr(); } // retry once so a blip doesn't wake anyone
+  const was = props.getProperty('QR_PROBLEM');
+  if (problem) {
+    const last = Number(props.getProperty('QR_ALERTED_AT') || 0);
+    if (problem !== was || Date.now() - last > 6 * 3600e3) {
+      const msg = problem + '\n\nScans from the bags are NOT reaching the site. Check the QR.io dashboard (indulge@) and billing.';
+      try { push('🚨 Bag QR code is broken', msg, { tags: ['rotating_light'], priority: 5, click: 'https://qr.io/dashboard/' }); } catch (e) { console.error(e); }
+      MailApp.sendEmail(props.getProperty('NOTIFY_EMAIL') || 'indulge@greekcrumbtheory.com', '🚨 Crumb Theory bag QR code is broken', msg);
+      props.setProperty('QR_ALERTED_AT', String(Date.now()));
+    }
+    props.setProperty('QR_PROBLEM', problem);
+  } else if (was) {
+    props.deleteProperty('QR_PROBLEM');
+    try { push('✅ Bag QR code is working again', 'Scans are reaching greekcrumbtheory.com.', { tags: ['white_check_mark'], priority: 4 }); } catch (e) { console.error(e); }
+  }
 }
 
 /** Run from the editor to check both phones get pushes. */
@@ -578,6 +704,7 @@ function setup() {
   sheet();
   const triggers = ScriptApp.getProjectTriggers().map(t => t.getHandlerFunction());
   if (!triggers.includes('reconcile')) ScriptApp.newTrigger('reconcile').timeBased().everyMinutes(15).create();
+  if (!triggers.includes('qrHealth')) ScriptApp.newTrigger('qrHealth').timeBased().everyHours(1).create();
   if (!triggers.includes('morningSummary')) ScriptApp.newTrigger('morningSummary').timeBased().everyDays(1).atHour(7).inTimezone('America/New_York').create();
   const key = PropertiesService.getScriptProperties().getProperty('STRIPE_SECRET_KEY');
   console.log(key ? 'Stripe key found (' + key.slice(0, 8) + '…). Setup complete.' : 'Setup complete. Now add STRIPE_SECRET_KEY in Script properties.');
