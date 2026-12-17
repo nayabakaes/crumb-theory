@@ -11,6 +11,7 @@
  * Settings (Apps Script → Project Settings → Script properties). Never put these in the website code:
  *  STRIPE_SECRET_KEY  sk_test_... while testing, sk_live_... when you go live
  *  NOTIFY_EMAIL       where "new paid order" emails go (defaults to indulge@greekcrumbtheory.com)
+ *  NTFY_TOKEN         optional ntfy account access token, so pushes use our own daily limit
  *  NTFY_TOPIC         secret ntfy channel name for phone pushes (ntfy app → subscribe to the same name)
  *
  * One-time: run setup() from the editor, approve the permissions, then Deploy → New deployment →
@@ -494,15 +495,34 @@ function onEdit(e) {
 // Script properties (NTFY_TOPIC) and pushes leave out phone numbers, emails, addresses and notes.
 
 function push(title, message, opts) {
-  const topic = PropertiesService.getScriptProperties().getProperty('NTFY_TOPIC');
+  const props = PropertiesService.getScriptProperties();
+  const topic = props.getProperty('NTFY_TOPIC');
   if (!topic) return;
-  const res = UrlFetchApp.fetch('https://ntfy.sh/', {
+  const token = props.getProperty('NTFY_TOKEN');
+  const req = {
     method: 'post',
     contentType: 'application/json',
     payload: JSON.stringify(Object.assign({ topic, title, message, click: SpreadsheetApp.getActiveSpreadsheet().getUrl() }, opts || {})),
     muteHttpExceptions: true,
-  });
-  if (res.getResponseCode() >= 300) throw new Error('ntfy ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
+  };
+  // With an ntfy account token the daily limit is ours alone; without one, ntfy counts every Apps Script
+  // sharing Google's servers, which can run out.
+  if (token) req.headers = { Authorization: 'Bearer ' + token };
+  let err = '';
+  for (let i = 0; i < 2; i++) {
+    try {
+      const res = UrlFetchApp.fetch('https://ntfy.sh/', req);
+      if (res.getResponseCode() < 300) return;
+      err = 'ntfy ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200);
+    } catch (e) { err = String(e); }
+    Utilities.sleep(3000);
+  }
+  // The phone push didn't go through: send the same alert by email so it's never lost.
+  console.error(err);
+  try {
+    MailApp.sendEmail(props.getProperty('NOTIFY_EMAIL') || 'indulge@greekcrumbtheory.com', title,
+      message + '\n\n(Sent by email because the phone push failed: ' + err + ')');
+  } catch (e) { console.error('fallback email ' + e); }
 }
 
 /** One push per order, with what's left to bake across all open orders. */
